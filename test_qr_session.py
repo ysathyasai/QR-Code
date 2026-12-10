@@ -117,3 +117,19 @@ class SessionImageTests(unittest.TestCase):
                 self.assertIn("too long for one QR code", app.error[0].value)
                 self.assertFalse(app.download_button)
                 self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_batch_form_clears_older_downloads_after_line_overflow(self):
+        with TemporaryDirectory() as directory, chdir(directory):
+            with patch.dict(sys.modules, {"pyperclip": ModuleType("pyperclip")}):
+                app = AppTest.from_file(str(APP)).run()
+                next(x for x in app.selectbox if x.label == "Select Data Type").select("Batch").run()
+                next(x for x in app.selectbox if x.label == "Error Correction Level").select("High").run()
+                app.text_area(key="qr_data").set_value("First item\n\nSecond item")
+                next(x for x in app.button if x.label == "Generate").click().run()
+                self.assertEqual(len(app.download_button), 2)
+                app.text_area(key="qr_data").set_value("First item\n\n" + "a" * 1400)
+                next(x for x in app.button if x.label == "Generate").click().run()
+                self.assertFalse(app.exception)
+                self.assertIn("Line 3", app.error[0].value)
+                self.assertFalse(app.download_button)
+                self.assertEqual(list(Path(directory).iterdir()), [])

@@ -8,7 +8,7 @@ import unittest
 from PIL import Image, ImageChops
 import zxingcpp
 
-from qr_generator import generate_qr_codes, render_session_qrs, split_text
+from qr_generator import generate_qr_codes, render_batch_qrs, render_session_qrs, split_text
 
 
 class UnicodeQRTests(unittest.TestCase):
@@ -42,6 +42,23 @@ class UnicodeQRTests(unittest.TestCase):
             self.assertEqual(zxingcpp.read_barcode(image).bytes, payload.encode("utf-8"))
         with self.assertRaisesRegex(ValueError, "16 KiB"):
             render_session_qrs("క" * 6000, "High", 10, 4, "black", "white")
+
+    def test_batch_encodes_each_non_blank_line_exactly_and_in_order(self):
+        options = ("High", 10, 4, "black", "white")
+        pngs = render_batch_qrs(" first item \r\n\r\n   \r\nతెలుగు\nhttps://example.test/third\n", *options)
+        raw = []
+        for png in pngs:
+            with Image.open(BytesIO(png)) as image:
+                raw.append(zxingcpp.read_barcode(image).bytes)
+        self.assertEqual(raw, [b" first item ", "తెలుగు".encode(), b"https://example.test/third"])
+        with self.assertRaisesRegex(ValueError, "Line 3"):
+            render_batch_qrs("first\n\n" + "a" * 1400, *options)
+        with self.assertRaisesRegex(ValueError, "up to 16"):
+            render_batch_qrs("entry\n" * 17, *options)
+        with self.assertRaisesRegex(ValueError, "at least one"):
+            render_batch_qrs("   \n\n", *options)
+        with self.assertRaisesRegex(ValueError, "16 KiB"):
+            render_batch_qrs("క" * 6000, *options)
 
     def test_url_mode_preserves_one_complete_link_or_rejects_it(self):
         payload = "https://example.test/పరీక్ష?x=%2F#part"

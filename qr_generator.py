@@ -6,6 +6,7 @@ from PIL import ImageColor
 
 QR_MIN_BORDER = 4
 QR_SESSION_MAX_BYTES = 16 * 1024
+QR_BATCH_MAX_ITEMS = 16
 
 def split_text(text, max_bytes):
     """Split Unicode text by UTF-8 byte capacity without breaking code points."""
@@ -88,10 +89,32 @@ def _check_http_url(data):
         raise ValueError(error)
 
 
-def render_session_qrs(data, error_correction, box_size, border, fg_color, bg_color, *, single_url=False):
-    """Keep a bounded batch of PNG downloads in the current session."""
+def _check_session_size(data):
     if len(data.encode("utf-8")) > QR_SESSION_MAX_BYTES:
         raise ValueError("Enter at most 16 KiB of UTF-8 text at a time.")
+
+
+def render_batch_qrs(data, error_correction, box_size, border, fg_color, bg_color):
+    """Render one complete QR per nonblank line or fail the entire batch."""
+    _check_session_size(data)
+    items = [(number, line) for number, line in enumerate(data.splitlines(), 1) if line.strip()]
+    if not items:
+        raise ValueError("Enter at least one non-blank line.")
+    if len(items) > QR_BATCH_MAX_ITEMS:
+        raise ValueError(f"Use up to {QR_BATCH_MAX_ITEMS} non-blank lines per batch.")
+    output = []
+    for number, line in items:
+        try:
+            (png,) = _iter_qr_pngs(line, error_correction, box_size, border, fg_color, bg_color, single=True)
+        except qrcode.exceptions.DataOverflowError:
+            raise ValueError(f"Line {number} is too long for one QR code at the selected error correction level.") from None
+        output.append(png)
+    return tuple(output)
+
+
+def render_session_qrs(data, error_correction, box_size, border, fg_color, bg_color, *, single_url=False):
+    """Keep bounded PNG downloads in the current session."""
+    _check_session_size(data)
     if single_url:
         _check_http_url(data)
     try:
