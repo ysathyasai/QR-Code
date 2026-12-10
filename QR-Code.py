@@ -1,3 +1,5 @@
+from hashlib import sha256
+
 import streamlit as st
 from qr_generator import (
     QR_BATCH_MAX_ITEMS, QR_MIN_BORDER, QR_SESSION_MAX_BYTES,
@@ -56,6 +58,9 @@ st.title("QR Code Generator and Reader")  # Set the main title of the app
 st.sidebar.title("☰ Menu")  # Set the sidebar title
 menu = ["Generate QR Code", "Read QR Code", "Scan QR Code"]  # Menu options
 choice = st.sidebar.radio("Choose an option", menu, key="main_menu")  # Sidebar radio buttons for menu options
+
+if choice != "Read QR Code":
+    st.session_state.pop("qr_uploaded_results", None)
 
 # QR Code Generation
 if choice == "Generate QR Code":
@@ -131,8 +136,16 @@ elif choice == "Read QR Code":
 
         st.markdown("### Results by image")
         all_payloads = []
+        previous = st.session_state.get("qr_uploaded_results", {})
+        current = {}
         for index, uploaded in enumerate(uploaded_files, 1):
-            result = read_qr_image(uploaded)
+            # Hash the underlying buffer without retaining another copy of the image.
+            with uploaded.getbuffer() as data:
+                digest = sha256(data).digest()
+            if digest not in current:
+                result = previous.get(digest)
+                current[digest] = read_qr_image(uploaded) if result is None else result
+            result = current[digest]
             st.text(f"{index}. {uploaded.name}")
             if not result.readable:
                 st.warning("Could not read this image. Try a valid PNG or JPEG.")
@@ -142,6 +155,7 @@ elif choice == "Read QR Code":
                 for payload in result.payloads:
                     st.code(payload, language=None)
                 all_payloads.extend(result.payloads)
+        st.session_state["qr_uploaded_results"] = current
         if all_payloads:
             st.download_button(
                 "Download decoded text",
@@ -151,6 +165,8 @@ elif choice == "Read QR Code":
                 key="download_decoded_qr",
                 on_click="ignore",
             )
+    else:
+        st.session_state.pop("qr_uploaded_results", None)
 
 # QR Code scanning from a browser photo
 elif choice == "Scan QR Code":
