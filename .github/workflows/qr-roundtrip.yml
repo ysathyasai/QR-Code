@@ -40,3 +40,37 @@ jobs:
           python -m pip install --only-binary=:all: --no-binary=qrcode -r requirements-test.txt
       - name: Run offline QR round-trip tests
         run: python -m unittest -v test_qr_unicode
+
+  native-app:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /QR-Code.py
+            /qr_generator.py
+            /qr_reader.py
+            /requirements-test.txt
+            /test_qr_session.py
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Verify app sparse checkout
+        run: python -c "from pathlib import Path; assert not Path('saved_qr').exists(); assert not Path('__pycache__').exists()"
+      - name: Install native ZBar
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libzbar0t64
+      - name: Install pinned app test dependencies
+        run: >-
+          python -m pip install --only-binary=:all: --no-binary=qrcode -r requirements-test.txt streamlit==1.68.0 pyzbar==0.1.9
+      - name: Run offline native reader and app tests
+        run: python -m unittest -v test_qr_session
