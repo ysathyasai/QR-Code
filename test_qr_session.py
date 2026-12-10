@@ -114,6 +114,44 @@ class SessionImageTests(unittest.TestCase):
             self.assertFalse(app.code)
             self.assertEqual(list(Path(directory).iterdir()), [])
 
+    def test_ordered_text_fragments_rejoin_without_altering_original_bytes(self):
+        original_text = " Intro\n" + "క" * 500 + "\nFinal 🙂 "
+        pngs = render_session_qrs(original_text, "High", 7, 4, "black", "white")
+        self.assertEqual(len(pngs), 2)
+        fragments = [read_qr_image(BytesIO(png)).payloads[0] for png in pngs]
+        self.assertEqual("".join(fragments), original_text)
+        files = [(f"fragment-{index}.png", png, "image/png") for index, png in enumerate(pngs, 1)]
+
+        def exported_bytes(actions):
+            original = MemoryMediaFileStorage.load_and_get_id
+            with patch.object(MemoryMediaFileStorage, "load_and_get_id", autospec=True,
+                              side_effect=original) as stored:
+                actions()
+            data = [call.args[1] for call in stored.call_args_list
+                    if len(call.args) == 5 and call.args[-1] == "decoded-qr.txt"]
+            self.assertEqual(len(data), 1)
+            return data[0]
+
+        with TemporaryDirectory() as directory, chdir(directory):
+            with patch("qr_reader.read_qr_image", wraps=read_qr_image) as decode_image:
+                app = AppTest.from_file(str(APP)).run()
+                app.radio(key="main_menu").set_value("Read QR Code").run()
+                normal = exported_bytes(lambda: app.file_uploader[0].set_value(files).run())
+                self.assertEqual(normal, "\n".join(fragments).encode())
+                self.assertEqual(decode_image.call_count, 2)
+                self.assertEqual(len(app.checkbox), 1)
+                joined = exported_bytes(lambda: app.checkbox(key="join_qr_fragments").check().run())
+                self.assertEqual(joined, original_text.encode())
+                self.assertEqual(decode_image.call_count, 2)
+                swapped = exported_bytes(lambda: app.file_uploader[0].set_value(list(reversed(files))).run())
+                self.assertFalse(app.checkbox(key="join_qr_fragments").value)
+                self.assertEqual(swapped, "\n".join(reversed(fragments)).encode())
+                self.assertEqual(decode_image.call_count, 2)
+                app.file_uploader[0].set_value(files + [("bad.png", b"invalid", "image/png")]).run()
+                self.assertFalse(app.checkbox)
+                self.assertFalse(app.exception)
+                self.assertEqual(list(Path(directory).iterdir()), [])
+
     def test_upload_decoding_reuses_current_results_in_only_one_session(self):
         (one,) = render_session_qrs("First fixture", "High", 10, 4, "black", "white")
         (two,) = render_session_qrs("Second fixture", "High", 10, 4, "black", "white")
