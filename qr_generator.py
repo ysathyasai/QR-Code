@@ -1,8 +1,10 @@
 import qrcode  # Import the qrcode library to generate QR codes
-import os  # Import os for file operations
+from io import BytesIO
+from pathlib import Path
 from PIL import ImageColor
 
 QR_MIN_BORDER = 4
+QR_SESSION_MAX_BYTES = 16 * 1024
 
 def split_text(text, max_bytes):
     """Split Unicode text by UTF-8 byte capacity without breaking code points."""
@@ -23,28 +25,8 @@ def split_text(text, max_bytes):
     return chunks
 
 
-def generate_qr_codes(data, base_filename, error_correction, box_size, border, fg_color, bg_color):
-    """
-    Generates QR codes from the given data and saves them as images.
-    
-    Parameters:
-    data (str): The input data to encode in the QR codes.
-    base_filename (str): The base filename for the saved QR code images.
-    error_correction (str): The error correction level for the QR codes.
-    box_size (int): The size of each box in the QR code.
-    border (int): The size of the border around the QR code.
-    fg_color (str): The foreground color of the QR code.
-    bg_color (str): The background color of the QR code.
-    
-    Returns:
-    list: A list of filenames for the generated QR code images.
-    
-    This function generates QR codes from the given data. It splits the data
-    into chunks if it is too long to fit into a single QR code. Each QR code
-    is customized with the specified error correction level, box size, border,
-    and colors. The generated QR code images are saved with a unique filename,
-    and the filenames are returned.
-    """
+def _iter_qr_pngs(data, error_correction, box_size, border, fg_color, bg_color):
+    """Render validated QR parts without touching the filesystem."""
     if border < QR_MIN_BORDER:
         raise ValueError(f"Use a clear border of at least {QR_MIN_BORDER} modules.")
     foreground = ImageColor.getcolor(fg_color, "RGB")
@@ -52,8 +34,6 @@ def generate_qr_codes(data, base_filename, error_correction, box_size, border, f
     if foreground == background:
         raise ValueError("Choose different foreground and background colors.")
 
-    filenames = []  # List to store the filenames of the generated QR codes
-    
     # Map error correction level to qrcode constants
     error_correction_map = {
         "Low": qrcode.constants.ERROR_CORRECT_L,
@@ -73,7 +53,7 @@ def generate_qr_codes(data, base_filename, error_correction, box_size, border, f
     chunks = split_text(data, max_bytes[error_correction_map[error_correction]])
     
     # Iterate over each chunk to generate a QR code
-    for i, chunk in enumerate(chunks):
+    for chunk in chunks:
         # Create a QRCode object with the specified parameters
         qr = qrcode.QRCode(
             version=None,
@@ -89,14 +69,23 @@ def generate_qr_codes(data, base_filename, error_correction, box_size, border, f
         # Generate the QR code image with the specified foreground and background colors
         img = qr.make_image(fill_color=foreground, back_color=background).convert("RGB")
         
-        # Generate a unique filename for the QR code image
-        filename = f"{base_filename}_{i+1}.png"
-        
-        # Save the QR code image to the specified filename
-        img.save(filename)
-        
-        # Add the filename to the list of filenames
-        filenames.append(filename)
-    
-    # Return the list of filenames for the generated QR codes
-    return filenames
+        with BytesIO() as buffer:
+            img.save(buffer, "PNG")
+            yield buffer.getvalue()
+
+
+def render_session_qrs(data, error_correction, box_size, border, fg_color, bg_color):
+    """Keep a bounded batch of PNG downloads in the current session."""
+    if len(data.encode("utf-8")) > QR_SESSION_MAX_BYTES:
+        raise ValueError("Enter at most 16 KiB of UTF-8 text at a time.")
+    return tuple(_iter_qr_pngs(data, error_correction, box_size, border, fg_color, bg_color))
+
+
+def generate_qr_codes(data, base_filename, error_correction, box_size, border, fg_color, bg_color):
+    """Write explicitly requested QR PNGs for file-based callers, not the web app."""
+    names = []
+    for index, png in enumerate(_iter_qr_pngs(data, error_correction, box_size, border, fg_color, bg_color), 1):
+        path = f"{base_filename}_{index}.png"
+        Path(path).write_bytes(png)
+        names.append(path)
+    return names

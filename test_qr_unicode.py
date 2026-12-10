@@ -1,5 +1,6 @@
 """Offline round-trips through an independent QR decoder."""
 
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -7,7 +8,7 @@ import unittest
 from PIL import Image, ImageChops
 import zxingcpp
 
-from qr_generator import generate_qr_codes, split_text
+from qr_generator import generate_qr_codes, render_session_qrs, split_text
 
 
 class UnicodeQRTests(unittest.TestCase):
@@ -32,6 +33,15 @@ class UnicodeQRTests(unittest.TestCase):
     def test_synthetic_url_and_short_telugu_roundtrip(self):
         self.assert_roundtrip("https://example.test/qr?source=demo", "High", 1)
         self.assert_roundtrip("తెలుగు QR పరీక్ష", "High", 1)
+
+    def test_in_memory_session_output_decodes_and_has_a_size_limit(self):
+        payload = "తెలుగు QR పరీక్ష"
+        (png,) = render_session_qrs(payload, "High", 10, 4, "black", "white")
+        with Image.open(BytesIO(png)) as image:
+            self.assertEqual(image.format, "PNG")
+            self.assertEqual(zxingcpp.read_barcode(image).bytes, payload.encode("utf-8"))
+        with self.assertRaisesRegex(ValueError, "16 KiB"):
+            render_session_qrs("క" * 6000, "High", 10, 4, "black", "white")
 
     def test_invalid_design_options_do_not_write_any_files(self):
         with TemporaryDirectory() as directory:

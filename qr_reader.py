@@ -1,45 +1,18 @@
 from pyzbar.pyzbar import decode  # Import decode from pyzbar for QR code decoding
 from PIL import Image  # Import Image from PIL for image manipulation
 
-def read_multiple_qr_codes(paths):
-    """
-    Reads and decodes QR codes from multiple image files.
-    
-    Parameters:
-    paths (list): A list of file paths to the QR code images.
-    
-    Returns:
-    str: The decoded data from the QR codes.
-    
-    This function takes a list of file paths to QR code images and reads
-    the QR codes from each image. It decodes the QR codes and concatenates
-    the decoded data into a single string. This is useful for processing
-    multiple QR codes in a batch.
-    """
-    decoded_data = []  # List to store the decoded data from each QR code
-    
-    # Iterate over each file path
-    for path in paths:
+def read_multiple_qr_codes(sources):
+    """Decode QR data from file paths or file-like inputs without saving uploads."""
+    decoded_data = []
+    for source in sources:
         try:
-            # Open the image file
-            img = Image.open(path)
-            
-            # Decode the QR code from the image
-            decoded_objects = decode(img)
-            
-            if not decoded_objects:
-                print(f"No QR code found in file: {path}")
-                continue
-            
-            # Extract the decoded data and add it to the list
-            for obj in decoded_objects:
-                decoded_data.append(obj.data.decode('utf-8'))
-        
-        except Exception as e:
-            print(f"Error decoding QR code from file {path}: {e}")
-    
-    # Concatenate the decoded data into a single string
+            with Image.open(source, formats=("PNG", "JPEG")) as image:
+                for obj in decode(image):
+                    decoded_data.append(obj.data.decode("utf-8"))
+        except (OSError, ValueError, Image.DecompressionBombError):
+            continue
     return '\n'.join(decoded_data)
+
 
 def read_large_qr_code_image(path):
     """
