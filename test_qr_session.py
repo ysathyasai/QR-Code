@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from PIL import Image
+from PIL import Image, ImageOps
 import zxingcpp
 from streamlit.runtime.memory_media_file_storage import MemoryMediaFileStorage
 from streamlit.testing.v1 import AppTest
@@ -197,6 +197,37 @@ class SessionImageTests(unittest.TestCase):
                 path = Path(directory) / "mixed.png"
                 path.write_bytes(mixed.getvalue())
                 self.assertEqual(read_large_qr_code_image(path), payload)
+
+    def test_transparent_png_decodes_like_its_white_background_preview(self):
+        payload = "తెలుగు QR on a transparent layer"
+        (png,) = render_session_qrs(payload, "High", 8, 4, "black", "white")
+        with Image.open(BytesIO(png)) as qr:
+            mask = ImageOps.invert(qr.convert("L"))
+            with Image.new("RGBA", qr.size, (0, 0, 0, 0)) as rgba, BytesIO() as rgba_file:
+                rgba.putalpha(mask)
+                rgba.save(rgba_file, "PNG")
+                rgba_png = rgba_file.getvalue()
+            with mask.point(lambda value: int(value != 0)).convert("P") as indexed, BytesIO() as palette_file:
+                indexed.putpalette([0, 0, 0] * 256)
+                indexed.save(palette_file, "PNG", transparency=0)
+                palette_png = palette_file.getvalue()
+        for name, data in (("alpha.png", rgba_png), ("indexed.png", palette_png)):
+            with self.subTest(name=name):
+                self.assertEqual(read_qr_image(BytesIO(data)).payloads, (payload,))
+        with TemporaryDirectory() as directory, chdir(directory):
+            path = Path(directory) / "tiled.png"
+            path.write_bytes(rgba_png)
+            self.assertEqual(read_large_qr_code_image(path), payload)
+            path.unlink()
+            app = AppTest.from_file(str(APP)).run()
+            app.radio(key="main_menu").set_value("Read QR Code").run()
+            app.file_uploader[0].set_value([
+                ("alpha.png", rgba_png, "image/png"),
+                ("indexed.png", palette_png, "image/png"),
+            ]).run()
+            self.assertFalse(app.exception)
+            self.assertEqual([item.value for item in app.code], [payload, payload])
+            self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_one_image_can_return_multiple_distinct_qr_payloads(self):
         expected = ("First\nQR", "Second QR")
