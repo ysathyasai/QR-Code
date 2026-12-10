@@ -256,6 +256,24 @@ class SessionImageTests(unittest.TestCase):
             self.assertEqual([item.value for item in app.code], [payload, payload])
             self.assertEqual(list(Path(directory).iterdir()), [])
 
+    def test_large_image_reads_qr_codes_that_cross_tiles_once_each(self):
+        placements = (
+            ("Same content", (1000, 290)),
+            ("Same content", (310, 1000)),
+            ("Crosses both", (1000, 1000)),
+            ("Inside tile", (1400, 1400)),
+        )
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "tiled.png"
+            with Image.new("RGB", (1650, 1650), "white") as canvas:
+                for label, (x, y) in placements:
+                    (png,) = render_session_qrs(label, "High", 8, 4, "black", "white")
+                    with Image.open(BytesIO(png)) as qr:
+                        canvas.paste(qr, (x - qr.width // 2, y - qr.height // 2))
+                canvas.save(path, "PNG")
+            self.assertCountEqual(read_large_qr_code_image(path).splitlines(),
+                                  [label for label, _ in placements])
+
     def test_one_image_can_return_multiple_distinct_qr_payloads(self):
         expected = ("First\nQR", "Second QR")
         pngs = [render_session_qrs(value, "High", 8, 4, "black", "white")[0]
