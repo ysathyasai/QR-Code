@@ -2,23 +2,24 @@ import qrcode  # Import the qrcode library to generate QR codes
 import os  # Import os for file operations
 from PIL import Image  # Import Image from PIL for image manipulation
 
-def split_text(text, max_length):
-    """
-    Splits the input text into chunks of the specified maximum length.
-    
-    Parameters:
-    text (str): The input text to be split.
-    max_length (int): The maximum length of each chunk.
-    
-    Returns:
-    list: A list of text chunks.
-    
-    This function takes a long string of text and splits it into smaller chunks,
-    each with a maximum specified length. This is useful for generating multiple
-    QR codes when the input text is too long to fit into a single QR code.
-    """
-    # Split the text into chunks of max_length
-    return [text[i:i + max_length] for i in range(0, len(text), max_length)]
+def split_text(text, max_bytes):
+    """Split Unicode text by UTF-8 byte capacity without breaking code points."""
+    if max_bytes < 1:
+        raise ValueError("QR byte limit must be positive.")
+    chunks = []
+    start = used = 0
+    for index, character in enumerate(text):
+        width = len(character.encode("utf-8"))
+        if width > max_bytes:
+            raise ValueError("A Unicode code point exceeds the QR byte limit.")
+        if used + width > max_bytes:
+            chunks.append(text[start:index])
+            start, used = index, 0
+        used += width
+    if used:
+        chunks.append(text[start:])
+    return chunks
+
 
 def generate_qr_codes(data, base_filename, error_correction, box_size, border, fg_color, bg_color):
     """
@@ -52,16 +53,15 @@ def generate_qr_codes(data, base_filename, error_correction, box_size, border, f
         "High": qrcode.constants.ERROR_CORRECT_H,
     }
     
-    # Maximum characters based on version 40 and error correction level
-    max_chars = {
+    # Version 40 byte-mode capacity for each error correction level.
+    max_bytes = {
         qrcode.constants.ERROR_CORRECT_L: 2953,
         qrcode.constants.ERROR_CORRECT_M: 2331,
         qrcode.constants.ERROR_CORRECT_Q: 1663,
         qrcode.constants.ERROR_CORRECT_H: 1273,
     }
     
-    # Split the data into chunks based on the maximum characters allowed
-    chunks = split_text(data, max_chars[error_correction_map[error_correction]])
+    chunks = split_text(data, max_bytes[error_correction_map[error_correction]])
     
     # Iterate over each chunk to generate a QR code
     for i, chunk in enumerate(chunks):
