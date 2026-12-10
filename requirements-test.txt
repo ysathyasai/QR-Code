@@ -1,0 +1,4 @@
+# Offline generation and independent PNG round-trip tests.
+qrcode==7.3.1
+Pillow==13.0.0
+zxing-cpp==3.0.0

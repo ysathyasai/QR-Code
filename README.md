@@ -12,7 +12,7 @@ This project is a Streamlit application designed for generating, reading, and sc
 
 ### Generate QR Code
 - **Description**: Allows users to create custom QR codes with different data types and colors.
-- **Usage**: Upload an image, select the desired data type and error correction level, choose the box size, border size, and colors, and click the "Generate" button to create the QR code.
+- **Usage**: Enter the text or URL, choose the error correction level, box size, border, and colors, then click "Generate". Long input may produce several independent QR codes in order. The app splits on UTF-8 character boundaries using the byte capacity for the selected error correction level. Scan every part in order to recover the full text; one part alone does not contain a complete split URL.
 
 ### Read QR Code
 - **Description**: Decodes QR codes from uploaded images.
@@ -59,6 +59,10 @@ This project is a Streamlit application designed for generating, reading, and sc
 1. **Generate QR Code**: Select the "Generate QR Code" option from the sidebar, fill in the required details, and click the "Generate" button.
 2. **Read QR Code**: Select the "Read QR Code" option from the sidebar, upload an image containing a QR code, and view the decoded content.
 3. **Scan QR Code**: Select the "Scan QR Code" option from the sidebar, click the "Start Scanning" button, and scan QR codes using your webcam.
+
+## Offline generator tests
+
+Install `requirements-test.txt` into a Python 3.12 virtual environment and run `python -m unittest -v test_qr_unicode`. These tests generate synthetic PNGs into temporary directories and decode them independently. No webcam is used.
 
 ## License
 
