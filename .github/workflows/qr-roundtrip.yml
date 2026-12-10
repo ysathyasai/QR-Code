@@ -60,6 +60,7 @@ jobs:
             /qr_reader.py
             /requirements-test.txt
             /test_qr_session.py
+            /test_qr_browser.py
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
@@ -74,3 +75,9 @@ jobs:
           python -m pip install --only-binary=:all: --no-binary=qrcode -r requirements-test.txt streamlit==1.68.0 pyzbar==0.1.9
       - name: Run offline native reader and app tests
         run: python -m unittest -v test_qr_session
+      - name: Install pinned browser test driver
+        run: python -m pip install --only-binary=:all: playwright==1.62.0
+      - name: Verify sidebar navigation in headless Chrome
+        run: |
+          google-chrome --version
+          python test_qr_browser.py
