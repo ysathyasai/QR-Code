@@ -1,6 +1,7 @@
 import qrcode  # Import the qrcode library to generate QR codes
 from io import BytesIO
 from pathlib import Path
+from urllib.parse import urlsplit
 from PIL import ImageColor
 
 QR_MIN_BORDER = 4
@@ -25,7 +26,7 @@ def split_text(text, max_bytes):
     return chunks
 
 
-def _iter_qr_pngs(data, error_correction, box_size, border, fg_color, bg_color):
+def _iter_qr_pngs(data, error_correction, box_size, border, fg_color, bg_color, *, single=False):
     """Render validated QR parts without touching the filesystem."""
     if border < QR_MIN_BORDER:
         raise ValueError(f"Use a clear border of at least {QR_MIN_BORDER} modules.")
@@ -50,7 +51,7 @@ def _iter_qr_pngs(data, error_correction, box_size, border, fg_color, bg_color):
         qrcode.constants.ERROR_CORRECT_H: 1273,
     }
     
-    chunks = split_text(data, max_bytes[error_correction_map[error_correction]])
+    chunks = (data,) if single else split_text(data, max_bytes[error_correction_map[error_correction]])
     
     # Iterate over each chunk to generate a QR code
     for chunk in chunks:
@@ -74,11 +75,32 @@ def _iter_qr_pngs(data, error_correction, box_size, border, fg_color, bg_color):
             yield buffer.getvalue()
 
 
-def render_session_qrs(data, error_correction, box_size, border, fg_color, bg_color):
+def _check_http_url(data):
+    error = "Enter one complete HTTP or HTTPS URL without spaces."
+    if '\\' in data or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in data):
+        raise ValueError(error)
+    try:
+        parts = urlsplit(data)
+        _ = parts.port  # Access also validates a supplied port.
+    except ValueError:
+        raise ValueError(error) from None
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError(error)
+
+
+def render_session_qrs(data, error_correction, box_size, border, fg_color, bg_color, *, single_url=False):
     """Keep a bounded batch of PNG downloads in the current session."""
     if len(data.encode("utf-8")) > QR_SESSION_MAX_BYTES:
         raise ValueError("Enter at most 16 KiB of UTF-8 text at a time.")
-    return tuple(_iter_qr_pngs(data, error_correction, box_size, border, fg_color, bg_color))
+    if single_url:
+        _check_http_url(data)
+    try:
+        return tuple(_iter_qr_pngs(data, error_correction, box_size, border, fg_color, bg_color, single=single_url))
+    except qrcode.exceptions.DataOverflowError:
+        if single_url:
+            raise ValueError("This URL is too long for one QR code at the selected error correction level. "
+                             "Use a shorter link or a lower error correction level.") from None
+        raise
 
 
 def generate_qr_codes(data, base_filename, error_correction, box_size, border, fg_color, bg_color):

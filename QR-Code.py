@@ -76,6 +76,9 @@ if choice == "Generate QR Code":
     fg_color = st.color_picker("Foreground Color", "#000000")  # Color picker for foreground color
     bg_color = st.color_picker("Background Color", "#FFFFFF")  # Color picker for background color
     
+    if data_type == "URL":
+        st.caption("Prepare one QR code for a complete HTTP or HTTPS link.")
+
     with st.form(key='qr_form'):
         data = st.text_area("Enter data to encode", height=200, max_chars=QR_SESSION_MAX_BYTES, key="qr_data")  # Text area to input data
         submit_button = st.form_submit_button(label='Generate')  # Submit button to generate QR Code
@@ -86,7 +89,10 @@ if choice == "Generate QR Code":
             st.error("Please enter data to encode")
         else:
             try:
-                pngs = render_session_qrs(data, error_correction, box_size, border, fg_color, bg_color)
+                pngs = render_session_qrs(
+                    data, error_correction, box_size, border, fg_color, bg_color,
+                    single_url=data_type == "URL",
+                )
             except ValueError as error:
                 st.error(str(error))
             else:
