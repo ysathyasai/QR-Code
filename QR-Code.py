@@ -1,5 +1,4 @@
 import streamlit as st
-import pyperclip  # Clipboard functionality
 from qr_generator import (
     QR_BATCH_MAX_ITEMS, QR_MIN_BORDER, QR_SESSION_MAX_BYTES,
     pack_qr_pngs, qr_filename, render_batch_qrs, render_session_qrs,
@@ -143,9 +142,15 @@ elif choice == "Read QR Code":
                 for payload in result.payloads:
                     st.code(payload, language=None)
                 all_payloads.extend(result.payloads)
-        if all_payloads and st.button("📋 Copy to Clipboard"):
-            pyperclip.copy("\n".join(all_payloads))
-            st.success("✅ Text copied to clipboard!")
+        if all_payloads:
+            st.download_button(
+                "Download decoded text",
+                "\n".join(all_payloads).encode("utf-8"),
+                file_name="decoded-qr.txt",
+                mime="text/plain",
+                key="download_decoded_qr",
+                on_click="ignore",
+            )
 
 # QR Code scanning from a browser photo
 elif choice == "Scan QR Code":
