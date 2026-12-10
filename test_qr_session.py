@@ -382,6 +382,7 @@ class SessionImageTests(unittest.TestCase):
             self.assertEqual(len(app.download_button), 2)
             next(x for x in app.button if x.label.startswith("Prepare ZIP")).click().run()
             self.assertEqual(len(app.download_button), 3)
+            self.assertTrue(all(button.proto.ignore_rerun for button in app.download_button))
             prepared = app.session_state["prepared_qr_zip"]
             app.run()
             self.assertEqual(app.session_state["prepared_qr_zip"], prepared)
