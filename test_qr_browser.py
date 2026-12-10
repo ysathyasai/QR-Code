@@ -1,4 +1,5 @@
 """Loopback smoke test for Streamlit navigation using preinstalled Chrome."""
+from io import BytesIO
 from pathlib import Path
 from shutil import which
 import socket
@@ -7,8 +8,10 @@ import sys
 from tempfile import TemporaryFile
 import time
 from urllib.request import urlopen
+from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
+from streamlit.proto.BackMsg_pb2 import BackMsg
 
 
 def check_navigation(browser, origin, width):
@@ -49,6 +52,47 @@ def check_navigation(browser, origin, width):
         print(f"All three views reached at {width}px.", flush=True)
 
 
+def check_prepared_downloads(browser, origin):
+    with browser.new_context(viewport={"width": 1280, "height": 780}, accept_downloads=True) as context:
+        context.route("**/*", lambda route: route.continue_()
+                      if route.request.url.startswith(origin + "/") else route.abort())
+        page = context.new_page()
+        reruns = []
+
+        def record_frame(payload):
+            if isinstance(payload, bytes) and BackMsg.FromString(payload).WhichOneof("type") == "rerun_script":
+                reruns.append(True)
+
+        page.on("websocket", lambda ws: ws.on("framesent", record_frame))
+        page.goto(origin)
+        page.get_by_role("textbox", name="Enter data to encode").fill("క" * 1100)
+        page.get_by_role("button", name="Generate", exact=True).click()
+        png_buttons = page.get_by_role("button", name="Download QR Code", exact=True)
+        expect(png_buttons).to_have_count(2)
+        zip_button = page.get_by_role("button", name="Download all QR codes (ZIP)")
+        expect(zip_button).to_have_count(0)
+        page.get_by_role("button", name="Prepare ZIP of all QR codes").click()
+        expect(zip_button).to_be_visible()
+        count_before = len(reruns)
+        assert count_before >= 3, "Expected initial render, generate, and ZIP preparation requests"
+
+        def download(button):
+            with page.expect_download() as event:
+                button.click()
+            item = event.value
+            return item.suggested_filename, item.path().read_bytes()
+
+        images = dict(download(button) for button in png_buttons.all())
+        assert sorted(images) == ["qr-1.png", "qr-2.png"]
+        zip_name, data = download(zip_button)
+        assert zip_name == "qr-codes.zip"
+        with ZipFile(BytesIO(data)) as archive:
+            assert archive.namelist() == ["qr-1.png", "qr-2.png"]
+            assert {name: archive.read(name) for name in archive.namelist()} == images
+        assert len(reruns) == count_before, "Prepared downloads requested a Streamlit rerun"
+        print("Chrome downloaded 2 PNGs and the matching ZIP with zero extra rerun requests.", flush=True)
+
+
 def main():
     chrome = which("google-chrome") or which("chromium")
     if not chrome:
@@ -80,6 +124,7 @@ def main():
                 try:
                     for width in (360, 1280):
                         check_navigation(browser, origin, width)
+                    check_prepared_downloads(browser, origin)
                 finally:
                     browser.close()
         except Exception:

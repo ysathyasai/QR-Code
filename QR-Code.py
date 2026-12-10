@@ -121,11 +121,11 @@ if choice == "Generate QR Code":
                 st.session_state["prepared_qr_zip"] = bundle
             if bundle is not None:
                 st.download_button("Download all QR codes (ZIP)", bundle, file_name="qr-codes.zip",
-                                   mime="application/zip", key="download_qr_zip")
+                                   mime="application/zip", key="download_qr_zip", on_click="ignore")
         for index, png in enumerate(pngs, 1):
             st.image(png, caption=f"QR {index} of {len(pngs)}")
             st.download_button("Download QR Code", png, file_name=qr_filename(index),
-                               mime="image/png", key=f"download_qr_{index}")
+                               mime="image/png", key=f"download_qr_{index}", on_click="ignore")
 
 # QR Code Reading
 elif choice == "Read QR Code":
