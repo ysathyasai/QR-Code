@@ -1,6 +1,6 @@
-"""Local app tests with synthetic PNGs, native ZBar, and no clipboard or camera."""
+"""App tests with synthetic PNGs, native ZBar, and no clipboard or camera."""
 
-from contextlib import chdir
+from contextlib import chdir, contextmanager
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -20,10 +20,25 @@ from qr_reader import read_large_qr_code_image, read_multiple_qr_codes
 APP = Path(__file__).with_name("QR-Code.py").resolve()
 
 
+@contextmanager
+def without_system_clipboard():
+    """Stub only pyperclip; leave modules lazily imported by Streamlit loaded."""
+    missing = object()
+    original = sys.modules.get("pyperclip", missing)
+    sys.modules["pyperclip"] = ModuleType("pyperclip")
+    try:
+        yield
+    finally:
+        if original is missing:
+            sys.modules.pop("pyperclip", None)
+        else:
+            sys.modules["pyperclip"] = original
+
+
 class SessionImageTests(unittest.TestCase):
     def test_generated_downloads_stay_in_each_session_across_reruns(self):
         with TemporaryDirectory() as directory, chdir(directory):
-            with patch.dict(sys.modules, {"pyperclip": ModuleType("pyperclip")}):
+            with without_system_clipboard():
                 first = AppTest.from_file(str(APP)).run()
                 first.text_area(key="qr_data").set_value("Synthetic first session")
                 next(button for button in first.button if button.label == "Generate").click().run()
@@ -46,7 +61,7 @@ class SessionImageTests(unittest.TestCase):
     def test_upload_decodes_without_creating_a_saved_file(self):
         (png,) = render_session_qrs("తెలుగు QR పరీక్ష", "High", 10, 4, "black", "white")
         with TemporaryDirectory() as directory, chdir(directory):
-            with patch.dict(sys.modules, {"pyperclip": ModuleType("pyperclip")}):
+            with without_system_clipboard():
                 app = AppTest.from_file(str(APP)).run()
                 app.radio(key="main_menu").set_value("Read QR Code").run()
                 app.file_uploader[0].set_value([("synthetic.png", png, "image/png")]).run()
@@ -62,7 +77,7 @@ class SessionImageTests(unittest.TestCase):
             image.convert("RGB").save(encoded, "JPEG", quality=92)
             jpeg = encoded.getvalue()
         with TemporaryDirectory() as directory, chdir(directory):
-            with patch.dict(sys.modules, {"pyperclip": ModuleType("pyperclip")}):
+            with without_system_clipboard():
                 with patch("streamlit.camera_input", return_value=None) as capture:
                     app = AppTest.from_file(str(APP)).run()
                     app.radio(key="main_menu").set_value("Scan QR Code").run()
@@ -104,7 +119,7 @@ class SessionImageTests(unittest.TestCase):
 
     def test_url_form_never_leaves_a_stale_or_partial_download(self):
         with TemporaryDirectory() as directory, chdir(directory):
-            with patch.dict(sys.modules, {"pyperclip": ModuleType("pyperclip")}):
+            with without_system_clipboard():
                 app = AppTest.from_file(str(APP)).run()
                 next(x for x in app.selectbox if x.label == "Select Data Type").select("URL").run()
                 next(x for x in app.selectbox if x.label == "Error Correction Level").select("High").run()
@@ -120,7 +135,7 @@ class SessionImageTests(unittest.TestCase):
 
     def test_batch_form_clears_older_downloads_after_line_overflow(self):
         with TemporaryDirectory() as directory, chdir(directory):
-            with patch.dict(sys.modules, {"pyperclip": ModuleType("pyperclip")}):
+            with without_system_clipboard():
                 app = AppTest.from_file(str(APP)).run()
                 next(x for x in app.selectbox if x.label == "Select Data Type").select("Batch").run()
                 next(x for x in app.selectbox if x.label == "Error Correction Level").select("High").run()
@@ -136,7 +151,7 @@ class SessionImageTests(unittest.TestCase):
 
     def test_zip_prepares_lazily_and_is_invalidated_by_new_submission(self):
         with TemporaryDirectory() as directory, chdir(directory):
-            with patch.dict(sys.modules, {"pyperclip": ModuleType("pyperclip")}):
+            with without_system_clipboard():
                 app = AppTest.from_file(str(APP)).run()
                 next(x for x in app.selectbox if x.label == "Select Data Type").select("Batch").run()
                 app.text_area(key="qr_data").set_value("First item\nSecond item")
