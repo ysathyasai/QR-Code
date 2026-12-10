@@ -1,19 +1,34 @@
+from dataclasses import dataclass
+
 from pyzbar.pyzbar import ZBarSymbol, decode
 from PIL import Image  # Import Image from PIL for image manipulation
 
 QR_SYMBOLS = (ZBarSymbol.QRCODE,)
 
+@dataclass(frozen=True)
+class QRImageResult:
+    readable: bool
+    payloads: tuple[str, ...] = ()
+
+
+def read_qr_image(source):
+    """Return QR payloads for one image, separating unreadable files from empty results."""
+    payloads = []
+    try:
+        with Image.open(source, formats=("PNG", "JPEG")) as image:
+            for obj in decode(image, symbols=QR_SYMBOLS):
+                try:
+                    payloads.append(obj.data.decode("utf-8"))
+                except UnicodeDecodeError:
+                    continue
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return QRImageResult(readable=False)
+    return QRImageResult(readable=True, payloads=tuple(payloads))
+
+
 def read_multiple_qr_codes(sources):
-    """Decode QR data from file paths or file-like inputs without saving uploads."""
-    decoded_data = []
-    for source in sources:
-        try:
-            with Image.open(source, formats=("PNG", "JPEG")) as image:
-                for obj in decode(image, symbols=QR_SYMBOLS):
-                    decoded_data.append(obj.data.decode("utf-8"))
-        except (OSError, ValueError, Image.DecompressionBombError):
-            continue
-    return '\n'.join(decoded_data)
+    """Keep the newline-joined text interface for callers that do not need file status."""
+    return "\n".join(payload for source in sources for payload in read_qr_image(source).payloads)
 
 
 def read_large_qr_code_image(path):

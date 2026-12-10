@@ -16,7 +16,7 @@ This project is a Streamlit application designed for generating, reading, and sc
 
 ### Read QR Code
 - **Description**: Decodes QR symbols from uploaded images; ignores other barcode types.
-- **Usage**: Upload an image containing a QR code, and the application will decode and display the content.
+- **Usage**: Upload one or more PNG or JPEG images. Results stay in upload order and show each QR payload separately. The app distinguishes an unreadable file from a valid image with no readable QR code.
 
 ### Scan QR Code
 - **Description**: Uses a photo from the device running the browser, not the server's camera. This is not continuous scanning.
@@ -58,7 +58,7 @@ This project is a Streamlit application designed for generating, reading, and sc
 
 ## Usage
 1. **Generate QR Code**: Select the "Generate QR Code" option from the sidebar, fill in the required details, and click the "Generate" button.
-2. **Read QR Code**: Select the "Read QR Code" option from the sidebar, upload an image containing a QR code, and view the decoded content.
+2. **Read QR Code**: Select the "Read QR Code" option from the sidebar, upload images and check the result for each one.
 3. **Scan QR Code**: Select the "Scan QR Code" option from the sidebar, take a photo in the browser, or use the upload fallback.
 
 ## Offline generator tests

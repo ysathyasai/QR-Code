@@ -14,7 +14,7 @@ import zxingcpp
 from streamlit.testing.v1 import AppTest
 
 from qr_generator import render_session_qrs
-from qr_reader import read_large_qr_code_image, read_multiple_qr_codes
+from qr_reader import read_large_qr_code_image, read_multiple_qr_codes, read_qr_image
 
 
 APP = Path(__file__).with_name("QR-Code.py").resolve()
@@ -66,9 +66,41 @@ class SessionImageTests(unittest.TestCase):
                 app.radio(key="main_menu").set_value("Read QR Code").run()
                 app.file_uploader[0].set_value([("synthetic.png", png, "image/png")]).run()
                 self.assertFalse(app.exception, app.exception)
-                decoded = next(area.value for area in app.text_area if area.label == "Decoded Data")
-                self.assertIn("తెలుగు QR పరీక్ష", decoded)
+                self.assertEqual([item.value for item in app.code], ["తెలుగు QR పరీక్ష"])
                 self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_upload_reports_each_image_without_losing_payload_boundaries(self):
+        first = "First line\nSecond line"
+        last = "తెలుగు second file"
+        (png,) = render_session_qrs(first, "High", 10, 4, "black", "white")
+        (last_png,) = render_session_qrs(last, "High", 10, 4, "black", "white")
+        with BytesIO() as buffer:
+            Image.new("RGB", (64, 64), "white").save(buffer, "PNG")
+            blank = buffer.getvalue()
+        with Image.open(BytesIO(last_png)) as image, BytesIO() as buffer:
+            image.convert("RGB").save(buffer, "JPEG", quality=93)
+            jpeg = buffer.getvalue()
+        with TemporaryDirectory() as directory, chdir(directory), without_system_clipboard():
+            app = AppTest.from_file(str(APP)).run()
+            app.radio(key="main_menu").set_value("Read QR Code").run()
+            app.file_uploader[0].set_value([
+                ("repeat.png", png, "image/png"),
+                ("broken.png", b"not an image", "image/png"),
+                ("repeat.png", blank, "image/png"),
+                ("last.jpg", jpeg, "image/jpeg"),
+            ]).run()
+            self.assertFalse(app.exception, app.exception)
+            self.assertEqual([item.value for item in app.text], [
+                "1. repeat.png", "2. broken.png", "3. repeat.png", "4. last.jpg",
+            ])
+            self.assertEqual([item.value for item in app.code], [first, last])
+            self.assertIn("Could not read", app.warning[0].value)
+            self.assertIn("No readable QR code", app.info[0].value)
+            app.file_uploader[0].set_value([("empty.png", blank, "image/png")]).run()
+            self.assertFalse(app.code)
+            self.assertFalse(app.warning)
+            self.assertFalse(any(button.label == "📋 Copy to Clipboard" for button in app.button))
+            self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_camera_photo_reuses_the_reader_and_clearing_removes_the_result(self):
         payload = "తెలుగు camera fixture"
@@ -116,6 +148,22 @@ class SessionImageTests(unittest.TestCase):
                 path = Path(directory) / "mixed.png"
                 path.write_bytes(mixed.getvalue())
                 self.assertEqual(read_large_qr_code_image(path), payload)
+
+    def test_one_image_can_return_multiple_distinct_qr_payloads(self):
+        expected = ("First\nQR", "Second QR")
+        pngs = [render_session_qrs(value, "High", 8, 4, "black", "white")[0]
+                for value in expected]
+        with Image.open(BytesIO(pngs[0])) as left, Image.open(BytesIO(pngs[1])) as right:
+            with Image.new("RGB", (left.width + right.width + 32, max(left.height, right.height)), "white") as canvas:
+                canvas.paste(left, (0, 0))
+                canvas.paste(right, (left.width + 32, 0))
+                with BytesIO() as encoded:
+                    canvas.save(encoded, "PNG")
+                    result = read_qr_image(encoded)
+        self.assertTrue(result.readable)
+        # ZBar's symbol ordering is not contractual; the payload boundaries are.
+        self.assertCountEqual(result.payloads, expected)
+        self.assertFalse(read_qr_image(BytesIO(b"invalid")).readable)
 
     def test_url_form_never_leaves_a_stale_or_partial_download(self):
         with TemporaryDirectory() as directory, chdir(directory):
