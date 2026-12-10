@@ -1,7 +1,6 @@
 import streamlit as st
 import pyperclip  # Clipboard functionality
-from qr_generator import QR_MIN_BORDER, generate_qr_codes
-import os
+from qr_generator import QR_MIN_BORDER, QR_SESSION_MAX_BYTES, render_session_qrs
 from datetime import datetime
 
 # Function of the program:
@@ -78,37 +77,27 @@ if choice == "Generate QR Code":
     bg_color = st.color_picker("Background Color", "#FFFFFF")  # Color picker for background color
     
     with st.form(key='qr_form'):
-        data = st.text_area("Enter data to encode", height=200, key="qr_data")  # Text area to input data
+        data = st.text_area("Enter data to encode", height=200, max_chars=QR_SESSION_MAX_BYTES, key="qr_data")  # Text area to input data
         submit_button = st.form_submit_button(label='Generate')  # Submit button to generate QR Code
     
     if submit_button:
-        if data.strip():  # Check if data is not empty
-            # Generate a unique filename based on the current date and time
-            filename = os.path.join('saved_qr', datetime.now().strftime("%d%m%Y-%H%M%S"))
-            # Generate QR codes with the specified parameters
+        st.session_state.pop("prepared_qr_pngs", None)
+        if not data.strip():
+            st.error("Please enter data to encode")
+        else:
             try:
-                filenames = generate_qr_codes(data, filename, error_correction, box_size, border, fg_color, bg_color)
+                pngs = render_session_qrs(data, error_correction, box_size, border, fg_color, bg_color)
             except ValueError as error:
                 st.error(str(error))
             else:
+                st.session_state["prepared_qr_pngs"] = pngs
 
-                st.markdown("### Generated QR Codes")  # Display the generated QR codes
-                # Iterate over the filenames and display each generated QR code
-                for file in filenames:
-                    st.image(file, caption=f"Generated QR ({os.path.basename(file)})", use_container_width=True)  # Display the QR code image
-                    # Provide a download button for each QR code image
-                    with open(file, "rb") as img_file:
-                        st.download_button("Download QR Code", img_file, file_name=f"{os.path.basename(file)}")
-        else:
-            st.error("Please enter data to encode")  # Display an error message if data is empty
-
-    # Display last 10 generated QR codes
-    st.subheader("Recent QR Codes")  # Subheader for recent QR codes
-    if os.path.exists('saved_qr'):
-        # Get the last 10 generated QR codes and display them
-        saved_qrs = sorted(os.listdir('saved_qr'), reverse=True)[:10]
-        for qr in saved_qrs:
-            st.image(os.path.join('saved_qr', qr), caption=qr)  # Display each QR code
+    if pngs := st.session_state.get("prepared_qr_pngs"):
+        st.markdown("### Prepared QR codes")
+        for index, png in enumerate(pngs, 1):
+            st.image(png, caption=f"QR part {index} of {len(pngs)}")
+            st.download_button("Download QR Code", png, file_name=f"qr-{index}.png",
+                               mime="image/png", key=f"download_qr_{index}")
 
 # QR Code Reading
 elif choice == "Read QR Code":
@@ -118,19 +107,10 @@ elif choice == "Read QR Code":
     uploaded_files = st.file_uploader("Upload QR Code Image(s)", type=['png', 'jpg', 'jpeg'], accept_multiple_files=True)
 
     if uploaded_files:
-        saved_paths = []  # List to store the paths of uploaded files
-        for file in uploaded_files:
-            # Save the uploaded file to the 'saved_qr' directory
-            path = os.path.join('saved_qr', file.name)
-            with open(path, 'wb') as f:
-                f.write(file.getbuffer())
-            saved_paths.append(path)
-        
-        # Local import to avoid circular import issue
+        # Streamlit uploads are file-like; decode directly without storing their names or bytes on disk.
         from qr_reader import read_multiple_qr_codes
-        
-        # Read and decode the QR codes from the uploaded files
-        data = read_multiple_qr_codes(saved_paths)
+
+        data = read_multiple_qr_codes(uploaded_files)
         if data:
             timestamp = datetime.now().strftime("%d-%m-%Y %H:%M:%S")  # Get the current timestamp
             st.markdown("### Decoded Data")  # Display the decoded data
