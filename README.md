@@ -1,12 +1,12 @@
 # QR Code Generator and Reader
 
-This project is a Streamlit application designed for generating, reading, and scanning QR codes. It provides an intuitive interface for users to create custom QR codes, decode QR codes from images, and scan QR codes in real-time using a webcam. This tool is ideal for users who need to quickly and easily work with QR codes without using complex software.
+This project is a Streamlit application designed for generating, reading, and scanning QR codes. It provides an intuitive interface for users to create custom QR codes, decode QR codes from images, and decode QR codes from a photo captured by the browser. This tool is ideal for users who need to quickly and easily work with QR codes without using complex software.
 
 ## Features
 
 1. **Generate QR Code**: Create custom QR codes with different data types and colors.
 2. **Read QR Code**: Decode QR codes from uploaded images.
-3. **Scan QR Code**: Scan QR codes in real-time using a webcam.
+3. **Scan QR Code**: Decode a single photo captured by the browser camera.
 
 ## Detailed Explanation of Functionalities
 
@@ -19,14 +19,15 @@ This project is a Streamlit application designed for generating, reading, and sc
 - **Usage**: Upload an image containing a QR code, and the application will decode and display the content.
 
 ### Scan QR Code
-- **Description**: Scans QR codes in real-time using the webcam.
-- **Usage**: Click the "Start Scanning" button to activate the webcam and scan QR codes.
+- **Description**: Uses a photo from the device running the browser, not the server's camera. This is not continuous scanning.
+- **Usage**: In Scan QR Code, allow camera access in the browser and take a clear photo. Use HTTPS or localhost for browser camera access. If the camera is unavailable or permission is denied, switch to Read QR Code and upload a PNG or JPEG.
 
 ## Getting Started
 
 ### Prerequisites
 - Ensure you have Python installed on your machine. You can download it from [python.org](https://www.python.org/downloads/).
 
+- Image uploads and camera photos use ZBar through pyzbar. See the [native install instructions](https://github.com/NaturalHistoryMuseum/pyzbar#installation) for your OS.
 - Install required dependencies using the command below. Ensure `requirements.txt` is present in the project directory.
 
    ```sh
@@ -58,11 +59,11 @@ This project is a Streamlit application designed for generating, reading, and sc
 ## Usage
 1. **Generate QR Code**: Select the "Generate QR Code" option from the sidebar, fill in the required details, and click the "Generate" button.
 2. **Read QR Code**: Select the "Read QR Code" option from the sidebar, upload an image containing a QR code, and view the decoded content.
-3. **Scan QR Code**: Select the "Scan QR Code" option from the sidebar, click the "Start Scanning" button, and scan QR codes using your webcam.
+3. **Scan QR Code**: Select the "Scan QR Code" option from the sidebar, take a photo in the browser, or use the upload fallback.
 
 ## Offline generator tests
 
-Install `requirements-test.txt` into a Python 3.12 virtual environment and run `python -m unittest -v test_qr_unicode`. These tests generate synthetic PNGs into temporary directories and decode them independently. The [QR round-trip workflow](.github/workflows/qr-roundtrip.yml) runs the same checks on Windows and Linux for pushes to main and pull requests from branches in this repository. It checks out only the generator and test files. No saved QR files, webcam, or deployed app are used. To check session-only generation and uploaded-image decoding locally, install the app dependencies and native ZBar, then run `python -m unittest -v test_qr_session` with Streamlit 1.68.0 and Python 3.12. This app test uses temporary folders and a clipboard stub.
+Install `requirements-test.txt` into a Python 3.12 virtual environment and run `python -m unittest -v test_qr_unicode`. These tests generate synthetic PNGs into temporary directories and decode them independently. The [QR round-trip workflow](.github/workflows/qr-roundtrip.yml) runs the same checks on Windows and Linux for pushes to main and pull requests from branches in this repository. It checks out only the generator and test files. No saved QR files, webcam, or deployed app are used. To check session-only generation and uploaded-image decoding locally, install the app dependencies and native ZBar, then run `python -m unittest -v test_qr_session` with Streamlit 1.68.0 and Python 3.12. These app tests use temporary folders, synthetic image and camera inputs, and a clipboard stub. They do not access physical camera hardware.
 
 ## License
 

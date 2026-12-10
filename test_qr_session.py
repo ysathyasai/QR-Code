@@ -1,6 +1,7 @@
 """Local app tests with synthetic PNGs, native ZBar, and no clipboard or camera."""
 
 from contextlib import chdir
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType
@@ -8,6 +9,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
+from PIL import Image
 from streamlit.testing.v1 import AppTest
 
 from qr_generator import render_session_qrs
@@ -49,4 +51,31 @@ class SessionImageTests(unittest.TestCase):
                 self.assertFalse(app.exception, app.exception)
                 decoded = next(area.value for area in app.text_area if area.label == "Decoded Data")
                 self.assertIn("తెలుగు QR పరీక్ష", decoded)
+                self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_camera_photo_reuses_the_reader_and_clearing_removes_the_result(self):
+        payload = "తెలుగు camera fixture"
+        (png,) = render_session_qrs(payload, "High", 10, 4, "black", "white")
+        with Image.open(BytesIO(png)) as image, BytesIO() as encoded:
+            image.convert("RGB").save(encoded, "JPEG", quality=92)
+            jpeg = encoded.getvalue()
+        with TemporaryDirectory() as directory, chdir(directory):
+            with patch.dict(sys.modules, {"pyperclip": ModuleType("pyperclip")}):
+                with patch("streamlit.camera_input", return_value=None) as capture:
+                    app = AppTest.from_file(str(APP)).run()
+                    app.radio(key="main_menu").set_value("Scan QR Code").run()
+                    capture.assert_called_once()
+                    self.assertFalse(app.code)
+                    capture.return_value = BytesIO(jpeg)
+                    app.run()
+                    self.assertFalse(app.exception, app.exception)
+                    self.assertEqual([item.value for item in app.code], [payload])
+                    capture.return_value = BytesIO(b"not a photo")
+                    app.run()
+                    self.assertFalse(app.code)
+                    self.assertIn("No readable QR code", app.warning[0].value)
+                    capture.return_value = None
+                    app.run()
+                    self.assertFalse(app.code)
+                    self.assertFalse(app.warning)
                 self.assertEqual(list(Path(directory).iterdir()), [])
