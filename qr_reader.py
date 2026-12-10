@@ -1,9 +1,26 @@
 from dataclasses import dataclass
 
 from pyzbar.pyzbar import ZBarSymbol, decode
-from PIL import Image  # Import Image from PIL for image manipulation
+from PIL import Image
 
 QR_SYMBOLS = (ZBarSymbol.QRCODE,)
+
+
+def _decode_with_alpha(image):
+    with Image.new("L", image.size, 255) as white, image.getchannel("A") as alpha:
+        white.paste(image, mask=alpha)
+        return decode(white, symbols=QR_SYMBOLS)
+
+
+def _decode_qr_symbols(image):
+    # ZBar's grayscale conversion does not composite hidden PNG colors.
+    if "A" in image.getbands():
+        return _decode_with_alpha(image)
+    if "transparency" in image.info:
+        with image.convert("RGBA") as rgba:
+            return _decode_with_alpha(rgba)
+    return decode(image, symbols=QR_SYMBOLS)
+
 
 @dataclass(frozen=True)
 class QRImageResult:
@@ -16,7 +33,7 @@ def read_qr_image(source):
     payloads = []
     try:
         with Image.open(source, formats=("PNG", "JPEG")) as image:
-            for obj in decode(image, symbols=QR_SYMBOLS):
+            for obj in _decode_qr_symbols(image):
                 try:
                     payloads.append(obj.data.decode("utf-8"))
                 except UnicodeDecodeError:
@@ -61,7 +78,7 @@ def read_large_qr_code_image(path):
                 section = img.crop(box)
                 
                 # Decode the QR code from the section
-                decoded_objects = decode(section, symbols=QR_SYMBOLS)
+                decoded_objects = _decode_qr_symbols(section)
                 
                 # Extract the decoded data and add it to the list
                 for obj in decoded_objects:
