@@ -24,7 +24,6 @@ hide_st_style = """
             <style>
             #MainMenu {visibility: visible;}  /* Ensure the main menu is visible */
             footer {visibility: hidden;}  /* Hide the footer */
-            header {visibility: hidden;}  /* Hide the header */
             .css-1v0mbdj {visibility: hidden;}  /* Hide the 'Deploy' button */
             .reportview-container {
                 background-color: #f0f2f6;  /* Set a light background color */
