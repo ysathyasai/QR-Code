@@ -65,43 +65,33 @@ def read_multiple_qr_codes(sources):
 
 
 def read_large_qr_code_image(path):
-    """
-    Reads and decodes a QR code from a large image file by splitting it into smaller sections.
-    
-    Parameters:
-    path (str): The file path to the large QR code image.
-    
-    Returns:
-    str: The decoded data from the QR code.
-    
-    This function reads a large QR code image by splitting it into smaller sections
-    and then decoding each section. The decoded data is concatenated and returned.
-    """
-    decoded_data = []
-    
+    """Read a local image in overlapping tiles and return newline-joined QR text."""
+    tile_size = 1000
+    overlap = 256
+    payloads = []
     try:
-        # Open the large image file
-        img = Image.open(path)
-        width, height = img.size
-        
-        # Define the size of each section
-        section_size = 1000  # Adjust this value based on the size of your QR codes
-        
-        # Split the image into smaller sections
-        for i in range(0, width, section_size):
-            for j in range(0, height, section_size):
-                box = (i, j, i + section_size, j + section_size)
-                section = img.crop(box)
-                
-                # Decode the QR code from the section
-                decoded_objects = _decode_qr_symbols(section)
-                
-                # Extract the decoded data and add it to the list
-                for obj in decoded_objects:
-                    decoded_data.append(obj.data.decode('utf-8'))
-    
-    except Exception as e:
-        print(f"Error decoding large QR code from file {path}: {e}")
-    
-    # Concatenate the decoded data into a single string
-    return '\n'.join(decoded_data)
+        with Image.open(path) as image:
+            width, height = image.size
+            for x in range(0, width, tile_size):
+                for y in range(0, height, tile_size):
+                    right = min(x + tile_size, width)
+                    bottom = min(y + tile_size, height)
+                    left_with_margin = max(0, x - overlap)
+                    top_with_margin = max(0, y - overlap)
+                    box = (left_with_margin, top_with_margin,
+                           min(width, right + overlap), min(height, bottom + overlap))
+                    with image.crop(box) as section:
+                        for symbol in _decode_qr_symbols(section):
+                            rect = symbol.rect
+                            center_x = left_with_margin + rect.left + rect.width / 2
+                            center_y = top_with_margin + rect.top + rect.height / 2
+                            # The core tile containing the center owns this symbol,
+                            # even if nearby tiles also scanned it in their margins.
+                            if x <= center_x < right and y <= center_y < bottom:
+                                try:
+                                    payloads.append(symbol.data.decode("utf-8"))
+                                except UnicodeDecodeError:
+                                    continue
+    except (OSError, ValueError, Image.DecompressionBombError):
+        pass
+    return "\n".join(payloads)
