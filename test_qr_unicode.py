@@ -43,6 +43,20 @@ class UnicodeQRTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "16 KiB"):
             render_session_qrs("క" * 6000, "High", 10, 4, "black", "white")
 
+    def test_url_mode_preserves_one_complete_link_or_rejects_it(self):
+        payload = "https://example.test/పరీక్ష?x=%2F#part"
+        options = ("High", 10, 4, "black", "white")
+        (png,) = render_session_qrs(payload, *options, single_url=True)
+        with Image.open(BytesIO(png)) as image:
+            self.assertEqual(zxingcpp.read_barcode(image).bytes, payload.encode())
+        long_url = "https://example.test/search?q=" + "a" * 1400
+        with self.assertRaisesRegex(ValueError, "too long for one QR code"):
+            render_session_qrs(long_url, *options, single_url=True)
+        self.assertEqual(len(render_session_qrs(long_url, *options)), 2)
+        for bad in ("ftp://example.test", "https:///no-host", "https://example.test:abc", "https://example.test/sp ace"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "HTTP or HTTPS"):
+                render_session_qrs(bad, *options, single_url=True)
+
     def test_invalid_design_options_do_not_write_any_files(self):
         with TemporaryDirectory() as directory:
             base = str(Path(directory) / "synthetic")

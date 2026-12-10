@@ -101,3 +101,19 @@ class SessionImageTests(unittest.TestCase):
                 path = Path(directory) / "mixed.png"
                 path.write_bytes(mixed.getvalue())
                 self.assertEqual(read_large_qr_code_image(path), payload)
+
+    def test_url_form_never_leaves_a_stale_or_partial_download(self):
+        with TemporaryDirectory() as directory, chdir(directory):
+            with patch.dict(sys.modules, {"pyperclip": ModuleType("pyperclip")}):
+                app = AppTest.from_file(str(APP)).run()
+                next(x for x in app.selectbox if x.label == "Select Data Type").select("URL").run()
+                next(x for x in app.selectbox if x.label == "Error Correction Level").select("High").run()
+                app.text_area(key="qr_data").set_value("https://example.test/one")
+                next(x for x in app.button if x.label == "Generate").click().run()
+                self.assertEqual(len(app.download_button), 1)
+                app.text_area(key="qr_data").set_value("https://example.test/search?q=" + "a" * 1400)
+                next(x for x in app.button if x.label == "Generate").click().run()
+                self.assertFalse(app.exception)
+                self.assertIn("too long for one QR code", app.error[0].value)
+                self.assertFalse(app.download_button)
+                self.assertEqual(list(Path(directory).iterdir()), [])
