@@ -1,16 +1,15 @@
 """App tests with synthetic PNGs, native ZBar, and no clipboard or camera."""
 
-from contextlib import chdir, contextmanager
+from contextlib import chdir
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from types import ModuleType
-import sys
 import unittest
 from unittest.mock import patch
 
 from PIL import Image
 import zxingcpp
+from streamlit.runtime.memory_media_file_storage import MemoryMediaFileStorage
 from streamlit.testing.v1 import AppTest
 
 from qr_generator import render_session_qrs
@@ -20,54 +19,37 @@ from qr_reader import read_large_qr_code_image, read_multiple_qr_codes, read_qr_
 APP = Path(__file__).with_name("QR-Code.py").resolve()
 
 
-@contextmanager
-def without_system_clipboard():
-    """Stub only pyperclip; leave modules lazily imported by Streamlit loaded."""
-    missing = object()
-    original = sys.modules.get("pyperclip", missing)
-    sys.modules["pyperclip"] = ModuleType("pyperclip")
-    try:
-        yield
-    finally:
-        if original is missing:
-            sys.modules.pop("pyperclip", None)
-        else:
-            sys.modules["pyperclip"] = original
-
-
 class SessionImageTests(unittest.TestCase):
     def test_generated_downloads_stay_in_each_session_across_reruns(self):
         with TemporaryDirectory() as directory, chdir(directory):
-            with without_system_clipboard():
-                first = AppTest.from_file(str(APP)).run()
-                first.text_area(key="qr_data").set_value("Synthetic first session")
-                next(button for button in first.button if button.label == "Generate").click().run()
-                self.assertFalse(first.exception)
-                self.assertEqual(len(first.download_button), 1)
-                prepared = first.session_state["prepared_qr_pngs"]
-                first.run()
-                self.assertEqual(first.session_state["prepared_qr_pngs"], prepared)
-                self.assertEqual(len(first.download_button), 1)
+            first = AppTest.from_file(str(APP)).run()
+            first.text_area(key="qr_data").set_value("Synthetic first session")
+            next(button for button in first.button if button.label == "Generate").click().run()
+            self.assertFalse(first.exception)
+            self.assertEqual(len(first.download_button), 1)
+            prepared = first.session_state["prepared_qr_pngs"]
+            first.run()
+            self.assertEqual(first.session_state["prepared_qr_pngs"], prepared)
+            self.assertEqual(len(first.download_button), 1)
 
-                second = AppTest.from_file(str(APP)).run()
-                self.assertFalse(second.download_button)
-                second.text_area(key="qr_data").set_value("Synthetic second session")
-                next(button for button in second.button if button.label == "Generate").click().run()
-                self.assertFalse(second.exception)
-                self.assertNotEqual(second.session_state["prepared_qr_pngs"], prepared)
-                self.assertEqual(first.session_state["prepared_qr_pngs"], prepared)
-                self.assertEqual(list(Path(directory).iterdir()), [])
+            second = AppTest.from_file(str(APP)).run()
+            self.assertFalse(second.download_button)
+            second.text_area(key="qr_data").set_value("Synthetic second session")
+            next(button for button in second.button if button.label == "Generate").click().run()
+            self.assertFalse(second.exception)
+            self.assertNotEqual(second.session_state["prepared_qr_pngs"], prepared)
+            self.assertEqual(first.session_state["prepared_qr_pngs"], prepared)
+            self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_upload_decodes_without_creating_a_saved_file(self):
         (png,) = render_session_qrs("తెలుగు QR పరీక్ష", "High", 10, 4, "black", "white")
         with TemporaryDirectory() as directory, chdir(directory):
-            with without_system_clipboard():
-                app = AppTest.from_file(str(APP)).run()
-                app.radio(key="main_menu").set_value("Read QR Code").run()
-                app.file_uploader[0].set_value([("synthetic.png", png, "image/png")]).run()
-                self.assertFalse(app.exception, app.exception)
-                self.assertEqual([item.value for item in app.code], ["తెలుగు QR పరీక్ష"])
-                self.assertEqual(list(Path(directory).iterdir()), [])
+            app = AppTest.from_file(str(APP)).run()
+            app.radio(key="main_menu").set_value("Read QR Code").run()
+            app.file_uploader[0].set_value([("synthetic.png", png, "image/png")]).run()
+            self.assertFalse(app.exception, app.exception)
+            self.assertEqual([item.value for item in app.code], ["తెలుగు QR పరీక్ష"])
+            self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_upload_reports_each_image_without_losing_payload_boundaries(self):
         first = "First line\nSecond line"
@@ -80,7 +62,7 @@ class SessionImageTests(unittest.TestCase):
         with Image.open(BytesIO(last_png)) as image, BytesIO() as buffer:
             image.convert("RGB").save(buffer, "JPEG", quality=93)
             jpeg = buffer.getvalue()
-        with TemporaryDirectory() as directory, chdir(directory), without_system_clipboard():
+        with TemporaryDirectory() as directory, chdir(directory):
             app = AppTest.from_file(str(APP)).run()
             app.radio(key="main_menu").set_value("Read QR Code").run()
             app.file_uploader[0].set_value([
@@ -102,6 +84,35 @@ class SessionImageTests(unittest.TestCase):
             self.assertFalse(any(button.label == "📋 Copy to Clipboard" for button in app.button))
             self.assertEqual(list(Path(directory).iterdir()), [])
 
+    def test_upload_offers_exact_utf8_download_without_server_clipboard(self):
+        first = "తెలుగు QR\nPreserve the line break"
+        second = "https://example.test/a?b=1"
+        (one,) = render_session_qrs(first, "High", 10, 4, "black", "white")
+        (two,) = render_session_qrs(second, "High", 10, 4, "black", "white")
+        with TemporaryDirectory() as directory, chdir(directory):
+            app = AppTest.from_file(str(APP)).run()
+            app.radio(key="main_menu").set_value("Read QR Code").run()
+            original = MemoryMediaFileStorage.load_and_get_id
+            with patch.object(MemoryMediaFileStorage, "load_and_get_id", autospec=True,
+                              side_effect=original) as stored:
+                app.file_uploader[0].set_value([
+                    ("one.png", one, "image/png"),
+                    ("bad.png", b"not an image", "image/png"),
+                    ("two.png", two, "image/png"),
+                ]).run()
+            self.assertFalse(app.exception, app.exception)
+            self.assertEqual([item.value for item in app.code], [first, second])
+            self.assertEqual([button.label for button in app.download_button], ["Download decoded text"])
+            self.assertFalse(any("clipboard" in button.label.lower() for button in app.button))
+            matching = [call.args for call in stored.call_args_list
+                        if len(call.args) == 5 and call.args[-1] == "decoded-qr.txt"]
+            self.assertEqual(len(matching), 1)
+            self.assertEqual(matching[0][1:3], (f"{first}\n{second}".encode("utf-8"), "text/plain"))
+            app.file_uploader[0].set_value([("bad.png", b"not an image", "image/png")]).run()
+            self.assertFalse(app.download_button)
+            self.assertFalse(app.code)
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
     def test_camera_photo_reuses_the_reader_and_clearing_removes_the_result(self):
         payload = "తెలుగు camera fixture"
         (png,) = render_session_qrs(payload, "High", 10, 4, "black", "white")
@@ -109,25 +120,24 @@ class SessionImageTests(unittest.TestCase):
             image.convert("RGB").save(encoded, "JPEG", quality=92)
             jpeg = encoded.getvalue()
         with TemporaryDirectory() as directory, chdir(directory):
-            with without_system_clipboard():
-                with patch("streamlit.camera_input", return_value=None) as capture:
-                    app = AppTest.from_file(str(APP)).run()
-                    app.radio(key="main_menu").set_value("Scan QR Code").run()
-                    capture.assert_called_once()
-                    self.assertFalse(app.code)
-                    capture.return_value = BytesIO(jpeg)
-                    app.run()
-                    self.assertFalse(app.exception, app.exception)
-                    self.assertEqual([item.value for item in app.code], [payload])
-                    capture.return_value = BytesIO(b"not a photo")
-                    app.run()
-                    self.assertFalse(app.code)
-                    self.assertIn("No readable QR code", app.warning[0].value)
-                    capture.return_value = None
-                    app.run()
-                    self.assertFalse(app.code)
-                    self.assertFalse(app.warning)
-                self.assertEqual(list(Path(directory).iterdir()), [])
+            with patch("streamlit.camera_input", return_value=None) as capture:
+                app = AppTest.from_file(str(APP)).run()
+                app.radio(key="main_menu").set_value("Scan QR Code").run()
+                capture.assert_called_once()
+                self.assertFalse(app.code)
+                capture.return_value = BytesIO(jpeg)
+                app.run()
+                self.assertFalse(app.exception, app.exception)
+                self.assertEqual([item.value for item in app.code], [payload])
+                capture.return_value = BytesIO(b"not a photo")
+                app.run()
+                self.assertFalse(app.code)
+                self.assertIn("No readable QR code", app.warning[0].value)
+                capture.return_value = None
+                app.run()
+                self.assertFalse(app.code)
+                self.assertFalse(app.warning)
+            self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_native_reader_ignores_code128_next_to_a_qr(self):
         payload = "https://example.test/one-qr"
@@ -167,59 +177,56 @@ class SessionImageTests(unittest.TestCase):
 
     def test_url_form_never_leaves_a_stale_or_partial_download(self):
         with TemporaryDirectory() as directory, chdir(directory):
-            with without_system_clipboard():
-                app = AppTest.from_file(str(APP)).run()
-                next(x for x in app.selectbox if x.label == "Select Data Type").select("URL").run()
-                next(x for x in app.selectbox if x.label == "Error Correction Level").select("High").run()
-                app.text_area(key="qr_data").set_value("https://example.test/one")
-                next(x for x in app.button if x.label == "Generate").click().run()
-                self.assertEqual(len(app.download_button), 1)
-                app.text_area(key="qr_data").set_value("https://example.test/search?q=" + "a" * 1400)
-                next(x for x in app.button if x.label == "Generate").click().run()
-                self.assertFalse(app.exception)
-                self.assertIn("too long for one QR code", app.error[0].value)
-                self.assertFalse(app.download_button)
-                self.assertEqual(list(Path(directory).iterdir()), [])
+            app = AppTest.from_file(str(APP)).run()
+            next(x for x in app.selectbox if x.label == "Select Data Type").select("URL").run()
+            next(x for x in app.selectbox if x.label == "Error Correction Level").select("High").run()
+            app.text_area(key="qr_data").set_value("https://example.test/one")
+            next(x for x in app.button if x.label == "Generate").click().run()
+            self.assertEqual(len(app.download_button), 1)
+            app.text_area(key="qr_data").set_value("https://example.test/search?q=" + "a" * 1400)
+            next(x for x in app.button if x.label == "Generate").click().run()
+            self.assertFalse(app.exception)
+            self.assertIn("too long for one QR code", app.error[0].value)
+            self.assertFalse(app.download_button)
+            self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_batch_form_clears_older_downloads_after_line_overflow(self):
         with TemporaryDirectory() as directory, chdir(directory):
-            with without_system_clipboard():
-                app = AppTest.from_file(str(APP)).run()
-                next(x for x in app.selectbox if x.label == "Select Data Type").select("Batch").run()
-                next(x for x in app.selectbox if x.label == "Error Correction Level").select("High").run()
-                app.text_area(key="qr_data").set_value("First item\n\nSecond item")
-                next(x for x in app.button if x.label == "Generate").click().run()
-                self.assertEqual(len(app.download_button), 2)
-                app.text_area(key="qr_data").set_value("First item\n\n" + "a" * 1400)
-                next(x for x in app.button if x.label == "Generate").click().run()
-                self.assertFalse(app.exception)
-                self.assertIn("Line 3", app.error[0].value)
-                self.assertFalse(app.download_button)
-                self.assertEqual(list(Path(directory).iterdir()), [])
+            app = AppTest.from_file(str(APP)).run()
+            next(x for x in app.selectbox if x.label == "Select Data Type").select("Batch").run()
+            next(x for x in app.selectbox if x.label == "Error Correction Level").select("High").run()
+            app.text_area(key="qr_data").set_value("First item\n\nSecond item")
+            next(x for x in app.button if x.label == "Generate").click().run()
+            self.assertEqual(len(app.download_button), 2)
+            app.text_area(key="qr_data").set_value("First item\n\n" + "a" * 1400)
+            next(x for x in app.button if x.label == "Generate").click().run()
+            self.assertFalse(app.exception)
+            self.assertIn("Line 3", app.error[0].value)
+            self.assertFalse(app.download_button)
+            self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_zip_prepares_lazily_and_is_invalidated_by_new_submission(self):
         with TemporaryDirectory() as directory, chdir(directory):
-            with without_system_clipboard():
-                app = AppTest.from_file(str(APP)).run()
-                next(x for x in app.selectbox if x.label == "Select Data Type").select("Batch").run()
-                app.text_area(key="qr_data").set_value("First item\nSecond item")
-                next(x for x in app.button if x.label == "Generate").click().run()
-                self.assertNotIn("prepared_qr_zip", app.session_state)
-                self.assertEqual(len(app.download_button), 2)
-                next(x for x in app.button if x.label.startswith("Prepare ZIP")).click().run()
-                self.assertEqual(len(app.download_button), 3)
-                prepared = app.session_state["prepared_qr_zip"]
-                app.run()
-                self.assertEqual(app.session_state["prepared_qr_zip"], prepared)
+            app = AppTest.from_file(str(APP)).run()
+            next(x for x in app.selectbox if x.label == "Select Data Type").select("Batch").run()
+            app.text_area(key="qr_data").set_value("First item\nSecond item")
+            next(x for x in app.button if x.label == "Generate").click().run()
+            self.assertNotIn("prepared_qr_zip", app.session_state)
+            self.assertEqual(len(app.download_button), 2)
+            next(x for x in app.button if x.label.startswith("Prepare ZIP")).click().run()
+            self.assertEqual(len(app.download_button), 3)
+            prepared = app.session_state["prepared_qr_zip"]
+            app.run()
+            self.assertEqual(app.session_state["prepared_qr_zip"], prepared)
 
-                app.text_area(key="qr_data").set_value("   ")
-                next(x for x in app.button if x.label == "Generate").click().run()
-                self.assertFalse(app.download_button)
-                self.assertNotIn("prepared_qr_zip", app.session_state)
-                app.text_area(key="qr_data").set_value("New single item")
-                next(x for x in app.button if x.label == "Generate").click().run()
-                self.assertEqual(len(app.download_button), 1)
-                self.assertNotIn("prepared_qr_zip", app.session_state)
-                self.assertFalse(any(x.label.startswith("Prepare ZIP") for x in app.button))
-                self.assertEqual(list(Path(directory).iterdir()), [])
-                self.assertFalse(app.exception)
+            app.text_area(key="qr_data").set_value("   ")
+            next(x for x in app.button if x.label == "Generate").click().run()
+            self.assertFalse(app.download_button)
+            self.assertNotIn("prepared_qr_zip", app.session_state)
+            app.text_area(key="qr_data").set_value("New single item")
+            next(x for x in app.button if x.label == "Generate").click().run()
+            self.assertEqual(len(app.download_button), 1)
+            self.assertNotIn("prepared_qr_zip", app.session_state)
+            self.assertFalse(any(x.label.startswith("Prepare ZIP") for x in app.button))
+            self.assertEqual(list(Path(directory).iterdir()), [])
+            self.assertFalse(app.exception)

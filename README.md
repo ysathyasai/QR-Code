@@ -16,7 +16,7 @@ This project is a Streamlit application designed for generating, reading, and sc
 
 ### Read QR Code
 - **Description**: Decodes QR symbols from uploaded images; ignores other barcode types.
-- **Usage**: Upload one or more PNG or JPEG images. Results stay in upload order and show each QR payload separately. The app distinguishes an unreadable file from a valid image with no readable QR code.
+- **Usage**: Upload one or more PNG or JPEG images. Results stay in upload order and show each QR payload separately. The app distinguishes an unreadable file from a valid image with no readable QR code. Copy a result using its text block on HTTPS or localhost, or download all decoded text as UTF-8. The download follows the displayed order, with a newline between payloads; links are not opened automatically.
 
 ### Scan QR Code
 - **Description**: Uses a photo from the device running the browser, not the server's camera. This is not continuous scanning.
@@ -63,7 +63,7 @@ This project is a Streamlit application designed for generating, reading, and sc
 
 ## Offline generator tests
 
-Install `requirements-test.txt` into a Python 3.12 virtual environment and run `python -m unittest -v test_qr_unicode`. These tests generate synthetic PNGs into temporary directories and decode them independently. The [QR round-trip workflow](.github/workflows/qr-roundtrip.yml) runs the same checks on Windows and Linux for pushes to main and pull requests from branches in this repository. It checks out only the generator and test files. No saved QR files, webcam, or deployed app are used. To check session-only generation and uploaded-image decoding locally, install the app and test dependencies and native ZBar, then run `python -m unittest -v test_qr_session` with Streamlit 1.68.0 and Python 3.12. These app tests use temporary folders, synthetic image and camera inputs, and a clipboard stub. They do not access physical camera hardware.
+Install `requirements-test.txt` into a Python 3.12 virtual environment and run `python -m unittest -v test_qr_unicode`. These tests generate synthetic PNGs into temporary directories and decode them independently. The [QR round-trip workflow](.github/workflows/qr-roundtrip.yml) runs the same checks on Windows and Linux for pushes to main and pull requests from branches in this repository. The Linux native app job also runs the Streamlit and ZBar tests. Both jobs check out only the source and test files they need. No saved QR files, webcam, or deployed app are used. To check session-only generation and uploaded-image decoding locally, install the app and test dependencies and native ZBar, then run `python -m unittest -v test_qr_session` with Streamlit 1.68.0 and Python 3.12. These app tests use temporary folders and synthetic image and camera inputs. They do not access physical camera hardware.
 
 ## License
 
