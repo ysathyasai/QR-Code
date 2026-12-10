@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from PIL import Image
+from PIL import Image, ImageChops
 import zxingcpp
 
 from qr_generator import generate_qr_codes, split_text
@@ -32,6 +32,37 @@ class UnicodeQRTests(unittest.TestCase):
     def test_synthetic_url_and_short_telugu_roundtrip(self):
         self.assert_roundtrip("https://example.test/qr?source=demo", "High", 1)
         self.assert_roundtrip("తెలుగు QR పరీక్ష", "High", 1)
+
+    def test_invalid_design_options_do_not_write_any_files(self):
+        with TemporaryDirectory() as directory:
+            base = str(Path(directory) / "synthetic")
+            for border, foreground, background, error in (
+                (3, "black", "white", "at least 4 modules"),
+                (4, "#ffffff", "white", "different foreground"),
+                (4, "#034", "#003344", "different foreground"),
+            ):
+                with self.subTest(border=border, foreground=foreground):
+                    with self.assertRaisesRegex(ValueError, error):
+                        generate_qr_codes("క" * 500, base, "High", 10, border, foreground, background)
+                    self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_export_keeps_four_uniform_modules_and_decodes_on_dark_canvas(self):
+        foreground = "#17304d"
+        background = "#fff4e4"
+        for payload in ("https://example.test/qr", "తెలుగు QR పరీక్ష"):
+            with self.subTest(payload=payload), TemporaryDirectory() as directory:
+                base = str(Path(directory) / "synthetic")
+                (path,) = generate_qr_codes(payload, base, "High", 10, 4, foreground, background)
+                with Image.open(path) as image:
+                    color = image.convert("RGB")
+                    width, height = color.size
+                    delta = ImageChops.difference(color, Image.new("RGB", color.size, background))
+                    self.assertEqual(delta.getbbox(), (40, 40, width - 40, height - 40))
+                    canvas = Image.new("RGB", (width + 38, height + 38), "#171717")
+                    canvas.paste(color, (19, 19))
+                    result = zxingcpp.read_barcode(canvas)
+                    self.assertIsNotNone(result)
+                    self.assertEqual(result.bytes, payload.encode("utf-8"))
 
     def test_byte_boundaries_never_split_code_points(self):
         self.assertEqual(split_text("Aక🙂B", 4), ["Aక", "🙂", "B"])

@@ -1,6 +1,6 @@
 import streamlit as st
 import pyperclip  # Clipboard functionality
-from qr_generator import generate_qr_codes
+from qr_generator import QR_MIN_BORDER, generate_qr_codes
 import os
 from datetime import datetime
 
@@ -72,7 +72,7 @@ if choice == "Generate QR Code":
     with col3:
         box_size = st.slider("Box Size", 1, 20, 10)  # Slider to select box size
     with col4:
-        border = st.slider("Border Size", 1, 10, 4)  # Slider to select border size
+        border = st.slider("Border Size (modules)", QR_MIN_BORDER, 10, QR_MIN_BORDER)
     
     fg_color = st.color_picker("Foreground Color", "#000000")  # Color picker for foreground color
     bg_color = st.color_picker("Background Color", "#FFFFFF")  # Color picker for background color
@@ -86,15 +86,19 @@ if choice == "Generate QR Code":
             # Generate a unique filename based on the current date and time
             filename = os.path.join('saved_qr', datetime.now().strftime("%d%m%Y-%H%M%S"))
             # Generate QR codes with the specified parameters
-            filenames = generate_qr_codes(data, filename, error_correction, box_size, border, fg_color, bg_color)
-            
-            st.markdown("### Generated QR Codes")  # Display the generated QR codes
-            # Iterate over the filenames and display each generated QR code
-            for file in filenames:
-                st.image(file, caption=f"Generated QR ({os.path.basename(file)})", use_container_width=True)  # Display the QR code image
-                # Provide a download button for each QR code image
-                with open(file, "rb") as img_file:
-                    st.download_button("Download QR Code", img_file, file_name=f"{os.path.basename(file)}")
+            try:
+                filenames = generate_qr_codes(data, filename, error_correction, box_size, border, fg_color, bg_color)
+            except ValueError as error:
+                st.error(str(error))
+            else:
+
+                st.markdown("### Generated QR Codes")  # Display the generated QR codes
+                # Iterate over the filenames and display each generated QR code
+                for file in filenames:
+                    st.image(file, caption=f"Generated QR ({os.path.basename(file)})", use_container_width=True)  # Display the QR code image
+                    # Provide a download button for each QR code image
+                    with open(file, "rb") as img_file:
+                        st.download_button("Download QR Code", img_file, file_name=f"{os.path.basename(file)}")
         else:
             st.error("Please enter data to encode")  # Display an error message if data is empty
 

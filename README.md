@@ -12,7 +12,7 @@ This project is a Streamlit application designed for generating, reading, and sc
 
 ### Generate QR Code
 - **Description**: Allows users to create custom QR codes with different data types and colors.
-- **Usage**: Enter the text or URL, choose the error correction level, box size, border, and colors, then click "Generate". Long input may produce several independent QR codes in order. The app splits on UTF-8 character boundaries using the byte capacity for the selected error correction level. Scan every part in order to recover the full text; one part alone does not contain a complete split URL.
+- **Usage**: Enter the text or URL, choose the error correction level, box size, border, and colors, then click "Generate". Long input may produce several independent QR codes in order. The app splits on UTF-8 character boundaries using the byte capacity for the selected error correction level. Keep a clear border of at least four modules and use distinct colors. Dark modules on a light background are recommended. Scan every part in order to recover the full text; one part alone does not contain a complete split URL.
 
 ### Read QR Code
 - **Description**: Decodes QR codes from uploaded images.

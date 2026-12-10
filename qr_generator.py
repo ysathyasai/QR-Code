@@ -1,6 +1,8 @@
 import qrcode  # Import the qrcode library to generate QR codes
 import os  # Import os for file operations
-from PIL import Image  # Import Image from PIL for image manipulation
+from PIL import ImageColor
+
+QR_MIN_BORDER = 4
 
 def split_text(text, max_bytes):
     """Split Unicode text by UTF-8 byte capacity without breaking code points."""
@@ -43,6 +45,13 @@ def generate_qr_codes(data, base_filename, error_correction, box_size, border, f
     and colors. The generated QR code images are saved with a unique filename,
     and the filenames are returned.
     """
+    if border < QR_MIN_BORDER:
+        raise ValueError(f"Use a clear border of at least {QR_MIN_BORDER} modules.")
+    foreground = ImageColor.getcolor(fg_color, "RGB")
+    background = ImageColor.getcolor(bg_color, "RGB")
+    if foreground == background:
+        raise ValueError("Choose different foreground and background colors.")
+
     filenames = []  # List to store the filenames of the generated QR codes
     
     # Map error correction level to qrcode constants
@@ -78,7 +87,7 @@ def generate_qr_codes(data, base_filename, error_correction, box_size, border, f
         qr.make(fit=True)  # Adjust the QR code to fit the data
         
         # Generate the QR code image with the specified foreground and background colors
-        img = qr.make_image(fill_color=fg_color, back_color=bg_color).convert("RGB")
+        img = qr.make_image(fill_color=foreground, back_color=background).convert("RGB")
         
         # Generate a unique filename for the QR code image
         filename = f"{base_filename}_{i+1}.png"
