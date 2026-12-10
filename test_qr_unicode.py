@@ -99,6 +99,20 @@ class UnicodeQRTests(unittest.TestCase):
                         generate_qr_codes("క" * 500, base, "High", 10, border, foreground, background)
                     self.assertEqual(list(Path(directory).iterdir()), [])
 
+    def test_rejects_different_colors_with_identical_grayscale(self):
+        red = "#ff0000"
+        green = "#008200"
+        self.assertNotEqual(red, green)
+        with Image.new("RGB", (2, 1), red) as swatches:
+            swatches.putpixel((1, 0), (0, 130, 0))
+            with swatches.convert("L") as grayscale:
+                self.assertEqual(grayscale.getextrema(), (76, 76))
+        for single_url, text in ((False, "తెలుగు QR"), (True, "https://example.test/qr")):
+            with self.subTest(single_url=single_url), self.assertRaisesRegex(ValueError, "same brightness"):
+                render_session_qrs(text, "High", 9, 4, red, green, single_url=single_url)
+        with self.assertRaisesRegex(ValueError, "same brightness"):
+            render_batch_qrs("one\ntwo", "High", 9, 4, red, green)
+
     def test_export_keeps_four_uniform_modules_and_decodes_on_dark_canvas(self):
         foreground = "#17304d"
         background = "#fff4e4"

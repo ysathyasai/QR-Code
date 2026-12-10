@@ -305,6 +305,20 @@ class SessionImageTests(unittest.TestCase):
             self.assertFalse(app.download_button)
             self.assertEqual(list(Path(directory).iterdir()), [])
 
+    def test_equal_brightness_error_clears_previous_qr_download(self):
+        with TemporaryDirectory() as directory, chdir(directory):
+            app = AppTest.from_file(str(APP)).run()
+            app.text_area(key="qr_data").set_value("Synthetic fixture")
+            next(button for button in app.button if button.label == "Generate").click().run()
+            self.assertEqual(len(app.download_button), 1)
+            app.color_picker[0].set_value("#ff0000").run()
+            app.color_picker[1].set_value("#008200").run()
+            next(button for button in app.button if button.label == "Generate").click().run()
+            self.assertFalse(app.exception)
+            self.assertTrue(any("same brightness" in message.value for message in app.error))
+            self.assertFalse(app.download_button)
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
     def test_batch_form_clears_older_downloads_after_line_overflow(self):
         with TemporaryDirectory() as directory, chdir(directory):
             app = AppTest.from_file(str(APP)).run()
