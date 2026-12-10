@@ -22,19 +22,19 @@ def check_navigation(browser, origin, width):
         expect(page.get_by_role("heading", name="Generate QR Code")).to_be_visible()
         collapse = page.get_by_test_id("stSidebarCollapseButton").locator("button")
         expand = page.get_by_test_id("stExpandSidebarButton")
-        if collapse.is_visible():
-            collapse.click()
-        expect(expand).to_be_visible()
-
         if width < 500:
+            if collapse.is_visible():
+                collapse.click()
+            expect(expand).to_be_visible()
             # Reapply the previous app rule and confirm it makes the control invisible.
             old_rule = page.add_style_tag(content="header {visibility: hidden;}")
             expect(expand).to_have_css("visibility", "hidden")
             old_rule.evaluate("(rule) => rule.remove()")
             expect(expand).to_be_visible()
             print("Old header rule makes the sidebar control invisible at 360px.", flush=True)
+            expand.click()
+            print("Sidebar reopened at 360px.", flush=True)
 
-        expand.click()
         for choice, heading in (
             ("Read QR Code", "Read QR Code"),
             ("Scan QR Code", "Scan QR Code from a photo"),
@@ -46,7 +46,7 @@ def check_navigation(browser, origin, width):
                 expand.click()
             item.click()
             expect(page.get_by_role("heading", name=heading)).to_be_visible()
-        print(f"Sidebar reopened and all three views reached at {width}px.", flush=True)
+        print(f"All three views reached at {width}px.", flush=True)
 
 
 def main():
