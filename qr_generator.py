@@ -36,6 +36,8 @@ def _iter_qr_pngs(data, error_correction, box_size, border, fg_color, bg_color, 
     background = ImageColor.getcolor(bg_color, "RGB")
     if foreground == background:
         raise ValueError("Choose different foreground and background colors.")
+    if ImageColor.getcolor(fg_color, "L") == ImageColor.getcolor(bg_color, "L"):
+        raise ValueError("These colors have the same brightness in grayscale. Choose a darker foreground or a lighter background.")
 
     # Map error correction level to qrcode constants
     error_correction_map = {
