@@ -133,3 +133,30 @@ class SessionImageTests(unittest.TestCase):
                 self.assertIn("Line 3", app.error[0].value)
                 self.assertFalse(app.download_button)
                 self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_zip_prepares_lazily_and_is_invalidated_by_new_submission(self):
+        with TemporaryDirectory() as directory, chdir(directory):
+            with patch.dict(sys.modules, {"pyperclip": ModuleType("pyperclip")}):
+                app = AppTest.from_file(str(APP)).run()
+                next(x for x in app.selectbox if x.label == "Select Data Type").select("Batch").run()
+                app.text_area(key="qr_data").set_value("First item\nSecond item")
+                next(x for x in app.button if x.label == "Generate").click().run()
+                self.assertNotIn("prepared_qr_zip", app.session_state)
+                self.assertEqual(len(app.download_button), 2)
+                next(x for x in app.button if x.label.startswith("Prepare ZIP")).click().run()
+                self.assertEqual(len(app.download_button), 3)
+                prepared = app.session_state["prepared_qr_zip"]
+                app.run()
+                self.assertEqual(app.session_state["prepared_qr_zip"], prepared)
+
+                app.text_area(key="qr_data").set_value("   ")
+                next(x for x in app.button if x.label == "Generate").click().run()
+                self.assertFalse(app.download_button)
+                self.assertNotIn("prepared_qr_zip", app.session_state)
+                app.text_area(key="qr_data").set_value("New single item")
+                next(x for x in app.button if x.label == "Generate").click().run()
+                self.assertEqual(len(app.download_button), 1)
+                self.assertNotIn("prepared_qr_zip", app.session_state)
+                self.assertFalse(any(x.label.startswith("Prepare ZIP") for x in app.button))
+                self.assertEqual(list(Path(directory).iterdir()), [])
+                self.assertFalse(app.exception)

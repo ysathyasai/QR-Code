@@ -2,6 +2,7 @@ import qrcode  # Import the qrcode library to generate QR codes
 from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlsplit
+from zipfile import ZIP_STORED, ZipFile, ZipInfo
 from PIL import ImageColor
 
 QR_MIN_BORDER = 4
@@ -124,6 +125,23 @@ def render_session_qrs(data, error_correction, box_size, border, fg_color, bg_co
             raise ValueError("This URL is too long for one QR code at the selected error correction level. "
                              "Use a shorter link or a lower error correction level.") from None
         raise
+
+
+def qr_filename(index):
+    return f"qr-{index}.png"
+
+
+def pack_qr_pngs(pngs):
+    """Archive already prepared PNG bytes without names from user input."""
+    if len(pngs) < 2:
+        raise ValueError("A ZIP download needs at least two prepared QR codes.")
+    with BytesIO() as buffer:
+        with ZipFile(buffer, "w", compression=ZIP_STORED) as archive:
+            for index, png in enumerate(pngs, 1):
+                entry = ZipInfo(qr_filename(index))  # Fixed timestamp for consistent bytes.
+                entry.create_system = 0
+                archive.writestr(entry, png)
+        return buffer.getvalue()
 
 
 def generate_qr_codes(data, base_filename, error_correction, box_size, border, fg_color, bg_color):
