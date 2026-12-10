@@ -59,8 +59,13 @@ st.sidebar.title("☰ Menu")  # Set the sidebar title
 menu = ["Generate QR Code", "Read QR Code", "Scan QR Code"]  # Menu options
 choice = st.sidebar.radio("Choose an option", menu, key="main_menu")  # Sidebar radio buttons for menu options
 
+def clear_uploaded_qr_state():
+    for key in ("qr_uploaded_results", "qr_fragment_order", "join_qr_fragments"):
+        st.session_state.pop(key, None)
+
+
 if choice != "Read QR Code":
-    st.session_state.pop("qr_uploaded_results", None)
+    clear_uploaded_qr_state()
 
 # QR Code Generation
 if choice == "Generate QR Code":
@@ -138,6 +143,8 @@ elif choice == "Read QR Code":
         all_payloads = []
         previous = st.session_state.get("qr_uploaded_results", {})
         current = {}
+        order = []
+        one_payload_per_file = True
         for index, uploaded in enumerate(uploaded_files, 1):
             # Hash the underlying buffer without retaining another copy of the image.
             with uploaded.getbuffer() as data:
@@ -146,6 +153,8 @@ elif choice == "Read QR Code":
                 result = previous.get(digest)
                 current[digest] = read_qr_image(uploaded) if result is None else result
             result = current[digest]
+            order.append(digest)
+            one_payload_per_file = one_payload_per_file and len(result.payloads) == 1
             st.text(f"{index}. {uploaded.name}")
             if not result.readable:
                 st.warning("Could not read this image. Try a valid PNG or JPEG.")
@@ -156,17 +165,27 @@ elif choice == "Read QR Code":
                     st.code(payload, language=None)
                 all_payloads.extend(result.payloads)
         st.session_state["qr_uploaded_results"] = current
+        fragment_order = tuple(order)
+        if fragment_order != st.session_state.get("qr_fragment_order"):
+            st.session_state["qr_fragment_order"] = fragment_order
+            st.session_state.pop("join_qr_fragments", None)
         if all_payloads:
+            join_fragments = one_payload_per_file and len(all_payloads) > 1 and st.checkbox(
+                "Join text fragments without adding line breaks",
+                help="Only for pieces of one text. Upload each QR in the original order; existing whitespace is kept.",
+                key="join_qr_fragments",
+            )
+            separator = "" if join_fragments else "\n"
             st.download_button(
                 "Download decoded text",
-                "\n".join(all_payloads).encode("utf-8"),
+                separator.join(all_payloads).encode("utf-8"),
                 file_name="decoded-qr.txt",
                 mime="text/plain",
                 key="download_decoded_qr",
                 on_click="ignore",
             )
     else:
-        st.session_state.pop("qr_uploaded_results", None)
+        clear_uploaded_qr_state()
 
 # QR Code scanning from a browser photo
 elif choice == "Scan QR Code":
