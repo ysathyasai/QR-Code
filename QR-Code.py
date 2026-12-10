@@ -1,6 +1,6 @@
 import streamlit as st
 import pyperclip  # Clipboard functionality
-from qr_generator import QR_MIN_BORDER, QR_SESSION_MAX_BYTES, render_session_qrs
+from qr_generator import QR_BATCH_MAX_ITEMS, QR_MIN_BORDER, QR_SESSION_MAX_BYTES, render_batch_qrs, render_session_qrs
 from datetime import datetime
 
 # Function of the program:
@@ -78,6 +78,8 @@ if choice == "Generate QR Code":
     
     if data_type == "URL":
         st.caption("Prepare one QR code for a complete HTTP or HTTPS link.")
+    elif data_type == "Batch":
+        st.caption(f"Enter up to {QR_BATCH_MAX_ITEMS} items, one per line. Blank lines are ignored.")
 
     with st.form(key='qr_form'):
         data = st.text_area("Enter data to encode", height=200, max_chars=QR_SESSION_MAX_BYTES, key="qr_data")  # Text area to input data
@@ -89,10 +91,11 @@ if choice == "Generate QR Code":
             st.error("Please enter data to encode")
         else:
             try:
-                pngs = render_session_qrs(
-                    data, error_correction, box_size, border, fg_color, bg_color,
-                    single_url=data_type == "URL",
-                )
+                options = (error_correction, box_size, border, fg_color, bg_color)
+                if data_type == "Batch":
+                    pngs = render_batch_qrs(data, *options)
+                else:
+                    pngs = render_session_qrs(data, *options, single_url=data_type == "URL")
             except ValueError as error:
                 st.error(str(error))
             else:
@@ -101,7 +104,7 @@ if choice == "Generate QR Code":
     if pngs := st.session_state.get("prepared_qr_pngs"):
         st.markdown("### Prepared QR codes")
         for index, png in enumerate(pngs, 1):
-            st.image(png, caption=f"QR part {index} of {len(pngs)}")
+            st.image(png, caption=f"QR {index} of {len(pngs)}")
             st.download_button("Download QR Code", png, file_name=f"qr-{index}.png",
                                mime="image/png", key=f"download_qr_{index}")
 
