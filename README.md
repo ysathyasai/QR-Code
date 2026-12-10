@@ -62,7 +62,7 @@ This project is a Streamlit application designed for generating, reading, and sc
 
 ## Offline generator tests
 
-Install `requirements-test.txt` into a Python 3.12 virtual environment and run `python -m unittest -v test_qr_unicode`. These tests generate synthetic PNGs into temporary directories and decode them independently. No webcam is used.
+Install `requirements-test.txt` into a Python 3.12 virtual environment and run `python -m unittest -v test_qr_unicode`. These tests generate synthetic PNGs into temporary directories and decode them independently. The [QR round-trip workflow](.github/workflows/qr-roundtrip.yml) runs the same checks on Windows and Linux for pushes to main and pull requests from branches in this repository. It checks out only the generator and test files. No saved QR files, webcam, or deployed app are used.
 
 ## License
 
