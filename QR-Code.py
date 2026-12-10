@@ -4,7 +4,6 @@ from qr_generator import (
     QR_BATCH_MAX_ITEMS, QR_MIN_BORDER, QR_SESSION_MAX_BYTES,
     pack_qr_pngs, qr_filename, render_batch_qrs, render_session_qrs,
 )
-from datetime import datetime
 
 # Function of the program:
 # This Streamlit application allows users to generate, read, and scan QR codes.
@@ -129,19 +128,24 @@ elif choice == "Read QR Code":
 
     if uploaded_files:
         # Streamlit uploads are file-like; decode directly without storing their names or bytes on disk.
-        from qr_reader import read_multiple_qr_codes
+        from qr_reader import read_qr_image
 
-        data = read_multiple_qr_codes(uploaded_files)
-        if data:
-            timestamp = datetime.now().strftime("%d-%m-%Y %H:%M:%S")  # Get the current timestamp
-            st.markdown("### Decoded Data")  # Display the decoded data
-            # Text area to display the decoded data
-            decoded_text = st.text_area("Decoded Data", f"{timestamp}\n{data}", height=150)
-            if st.button("📋 Copy to Clipboard"):
-                pyperclip.copy(data)  # Copy the decoded data to the clipboard
-                st.success("✅ Text copied to clipboard!")  # Display a success message
-        else:
-            st.error("❌ Unable to decode QR Code")  # Display an error message if decoding fails
+        st.markdown("### Results by image")
+        all_payloads = []
+        for index, uploaded in enumerate(uploaded_files, 1):
+            result = read_qr_image(uploaded)
+            st.text(f"{index}. {uploaded.name}")
+            if not result.readable:
+                st.warning("Could not read this image. Try a valid PNG or JPEG.")
+            elif not result.payloads:
+                st.info("No readable QR code found in this image.")
+            else:
+                for payload in result.payloads:
+                    st.code(payload, language=None)
+                all_payloads.extend(result.payloads)
+        if all_payloads and st.button("📋 Copy to Clipboard"):
+            pyperclip.copy("\n".join(all_payloads))
+            st.success("✅ Text copied to clipboard!")
 
 # QR Code scanning from a browser photo
 elif choice == "Scan QR Code":
