@@ -16,7 +16,7 @@ This project is a Streamlit application designed for generating, reading, and sc
 
 ### Read QR Code
 - **Description**: Decodes QR symbols from uploaded images; ignores other barcode types.
-- **Usage**: Upload one or more PNG or JPEG images. Results stay in upload order and show each QR payload separately. Transparent PNGs are read against a white background. The app distinguishes an unreadable file from a valid image with no readable QR code. Copy a result using its text block on HTTPS or localhost, or download all decoded text as UTF-8. The download follows the displayed order, with a newline between payloads; links are not opened automatically. The app reuses results for unchanged uploads within the current browser session. Clearing the uploads or leaving Read QR Code clears these results.
+- **Usage**: Upload one or more PNG or JPEG images. Results stay in upload order and show each QR payload separately. Transparent PNGs are read against a white background. If the normal scan finds nothing, the reader can retry with the light and dark areas reversed. Dark modules on a light background are still recommended for compatibility with other scanners. The app distinguishes an unreadable file from a valid image with no readable QR code. Copy a result using its text block on HTTPS or localhost, or download all decoded text as UTF-8. The download follows the displayed order, with a newline between payloads; links are not opened automatically. The app reuses results for unchanged uploads within the current browser session. Clearing the uploads or leaving Read QR Code clears these results.
 
 ### Scan QR Code
 - **Description**: Uses a photo from the device running the browser, not the server's camera. This is not continuous scanning.

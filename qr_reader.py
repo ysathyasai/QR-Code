@@ -1,15 +1,28 @@
 from dataclasses import dataclass
 
 from pyzbar.pyzbar import ZBarSymbol, decode
-from PIL import Image
+from PIL import Image, ImageOps
 
 QR_SYMBOLS = (ZBarSymbol.QRCODE,)
+
+
+def _decode_grayscale_qr(image):
+    found = decode(image, symbols=QR_SYMBOLS)
+    if found:
+        return found
+    darkest, lightest = image.getextrema()
+    if darkest == lightest:
+        return found
+    # Retry only when the ordinary pass found no QR, so normal results
+    # do not incur a second scan or appear twice.
+    with ImageOps.invert(image) as reversed_polarity:
+        return decode(reversed_polarity, symbols=QR_SYMBOLS)
 
 
 def _decode_with_alpha(image):
     with Image.new("L", image.size, 255) as white, image.getchannel("A") as alpha:
         white.paste(image, mask=alpha)
-        return decode(white, symbols=QR_SYMBOLS)
+        return _decode_grayscale_qr(white)
 
 
 def _decode_qr_symbols(image):
@@ -19,7 +32,10 @@ def _decode_qr_symbols(image):
     if "transparency" in image.info:
         with image.convert("RGBA") as rgba:
             return _decode_with_alpha(rgba)
-    return decode(image, symbols=QR_SYMBOLS)
+    if image.mode == "L":
+        return _decode_grayscale_qr(image)
+    with image.convert("L") as gray:
+        return _decode_grayscale_qr(gray)
 
 
 @dataclass(frozen=True)

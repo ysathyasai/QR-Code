@@ -13,6 +13,7 @@ from streamlit.runtime.memory_media_file_storage import MemoryMediaFileStorage
 from streamlit.testing.v1 import AppTest
 
 from qr_generator import render_session_qrs
+from pyzbar.pyzbar import decode as native_decode
 from qr_reader import read_large_qr_code_image, read_multiple_qr_codes, read_qr_image
 
 
@@ -197,6 +198,32 @@ class SessionImageTests(unittest.TestCase):
                 path = Path(directory) / "mixed.png"
                 path.write_bytes(mixed.getvalue())
                 self.assertEqual(read_large_qr_code_image(path), payload)
+
+    def test_light_on_dark_qr_retries_without_repeating_successful_decodes(self):
+        payload = "తెలుగు light modules"
+        (normal,) = render_session_qrs(payload, "High", 9, 4, "black", "white")
+        (inverted,) = render_session_qrs(payload, "High", 9, 4, "white", "black")
+        with patch("qr_reader.decode", wraps=native_decode) as detector:
+            self.assertEqual(read_qr_image(BytesIO(normal)).payloads, (payload,))
+            self.assertEqual(detector.call_count, 1)
+            detector.reset_mock()
+            self.assertEqual(read_qr_image(BytesIO(inverted)).payloads, (payload,))
+            self.assertEqual(detector.call_count, 2)
+            detector.reset_mock()
+            with Image.new("L", (150, 150), 0) as blank, BytesIO() as encoded:
+                blank.save(encoded, "PNG")
+                self.assertEqual(read_qr_image(encoded).payloads, ())
+            self.assertEqual(detector.call_count, 1)
+        with Image.open(BytesIO(inverted)) as image, BytesIO() as encoded:
+            image.convert("RGB").save(encoded, "JPEG", quality=92)
+            jpeg = encoded.getvalue()
+        with TemporaryDirectory() as directory, chdir(directory):
+            with patch("streamlit.camera_input", return_value=BytesIO(jpeg)):
+                app = AppTest.from_file(str(APP)).run()
+                app.radio(key="main_menu").set_value("Scan QR Code").run()
+                self.assertFalse(app.exception)
+                self.assertEqual([item.value for item in app.code], [payload])
+                self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_transparent_png_decodes_like_its_white_background_preview(self):
         payload = "తెలుగు QR on a transparent layer"
