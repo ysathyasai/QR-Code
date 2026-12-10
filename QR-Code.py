@@ -6,7 +6,7 @@ from datetime import datetime
 # Function of the program:
 # This Streamlit application allows users to generate, read, and scan QR codes.
 # Users can generate custom QR codes with different data types and colors,
-# read QR codes from uploaded images, and scan QR codes in real-time using their webcam.
+# read QR codes from uploaded images or photos captured by the browser.
 
 # Set page config
 st.set_page_config(
@@ -122,26 +122,20 @@ elif choice == "Read QR Code":
         else:
             st.error("❌ Unable to decode QR Code")  # Display an error message if decoding fails
 
-# QR Code Scanning using Webcam
+# QR Code scanning from a browser photo
 elif choice == "Scan QR Code":
-    st.header("Scan QR Code via Webcam")  # Set the header for QR Code scanning
-    st.markdown("### Use your webcam to scan QR codes in real-time.")  # Description for QR Code scanning
-    start_scan = st.button("Start Scanning")  # Button to start scanning
+    st.header("Scan QR Code from a photo")
+    st.caption("Take a photo in your browser, or switch to Read QR Code to upload an existing image.")
+    photo = st.camera_input("Take a photo of the QR code", key="qr_camera_photo")
+    if photo is not None:
+        from qr_reader import read_multiple_qr_codes
 
-    if start_scan:
-        import cv2  # Local import to avoid circular import issue
-        cap = cv2.VideoCapture(0)  # Open the webcam
-        detector = cv2.QRCodeDetector()  # Initialize the QRCode detector
-        
-        st.write("Scanning... Hold QR Code in front of camera")  # Display a message to prompt the user
-        while True:
-            _, frame = cap.read()  # Read a frame from the webcam
-            data, _, _ = detector.detectAndDecode(frame)  # Detect and decode the QR code
-            if data:
-                st.success(f"Decoded QR Code: {data}")  # Display the decoded data
-                break  # Exit the loop if a QR code is decoded
-        cap.release()  # Release the webcam
-        cv2.destroyAllWindows()  # Close any OpenCV windows
+        data = read_multiple_qr_codes([photo])
+        if data:
+            st.markdown("### Decoded QR content")
+            st.code(data, language=None)
+        else:
+            st.warning("No readable QR code found. Try a clearer photo or upload an image.")
 
 # Footer in Sidebar
 st.sidebar.markdown("---")  # Add a horizontal line in the sidebar
