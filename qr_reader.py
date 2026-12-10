@@ -1,5 +1,7 @@
-from pyzbar.pyzbar import decode  # Import decode from pyzbar for QR code decoding
+from pyzbar.pyzbar import ZBarSymbol, decode
 from PIL import Image  # Import Image from PIL for image manipulation
+
+QR_SYMBOLS = (ZBarSymbol.QRCODE,)
 
 def read_multiple_qr_codes(sources):
     """Decode QR data from file paths or file-like inputs without saving uploads."""
@@ -7,7 +9,7 @@ def read_multiple_qr_codes(sources):
     for source in sources:
         try:
             with Image.open(source, formats=("PNG", "JPEG")) as image:
-                for obj in decode(image):
+                for obj in decode(image, symbols=QR_SYMBOLS):
                     decoded_data.append(obj.data.decode("utf-8"))
         except (OSError, ValueError, Image.DecompressionBombError):
             continue
@@ -44,7 +46,7 @@ def read_large_qr_code_image(path):
                 section = img.crop(box)
                 
                 # Decode the QR code from the section
-                decoded_objects = decode(section)
+                decoded_objects = decode(section, symbols=QR_SYMBOLS)
                 
                 # Extract the decoded data and add it to the list
                 for obj in decoded_objects:
