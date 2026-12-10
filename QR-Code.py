@@ -1,6 +1,9 @@
 import streamlit as st
 import pyperclip  # Clipboard functionality
-from qr_generator import QR_BATCH_MAX_ITEMS, QR_MIN_BORDER, QR_SESSION_MAX_BYTES, render_batch_qrs, render_session_qrs
+from qr_generator import (
+    QR_BATCH_MAX_ITEMS, QR_MIN_BORDER, QR_SESSION_MAX_BYTES,
+    pack_qr_pngs, qr_filename, render_batch_qrs, render_session_qrs,
+)
 from datetime import datetime
 
 # Function of the program:
@@ -87,6 +90,7 @@ if choice == "Generate QR Code":
     
     if submit_button:
         st.session_state.pop("prepared_qr_pngs", None)
+        st.session_state.pop("prepared_qr_zip", None)
         if not data.strip():
             st.error("Please enter data to encode")
         else:
@@ -103,9 +107,17 @@ if choice == "Generate QR Code":
 
     if pngs := st.session_state.get("prepared_qr_pngs"):
         st.markdown("### Prepared QR codes")
+        if len(pngs) > 1:
+            bundle = st.session_state.get("prepared_qr_zip")
+            if bundle is None and st.button("Prepare ZIP of all QR codes"):
+                bundle = pack_qr_pngs(pngs)
+                st.session_state["prepared_qr_zip"] = bundle
+            if bundle is not None:
+                st.download_button("Download all QR codes (ZIP)", bundle, file_name="qr-codes.zip",
+                                   mime="application/zip", key="download_qr_zip")
         for index, png in enumerate(pngs, 1):
             st.image(png, caption=f"QR {index} of {len(pngs)}")
-            st.download_button("Download QR Code", png, file_name=f"qr-{index}.png",
+            st.download_button("Download QR Code", png, file_name=qr_filename(index),
                                mime="image/png", key=f"download_qr_{index}")
 
 # QR Code Reading

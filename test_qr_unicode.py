@@ -4,11 +4,12 @@ from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from zipfile import ZipFile
 
 from PIL import Image, ImageChops
 import zxingcpp
 
-from qr_generator import generate_qr_codes, render_batch_qrs, render_session_qrs, split_text
+from qr_generator import generate_qr_codes, pack_qr_pngs, render_batch_qrs, render_session_qrs, split_text
 
 
 class UnicodeQRTests(unittest.TestCase):
@@ -73,6 +74,17 @@ class UnicodeQRTests(unittest.TestCase):
         for bad in ("ftp://example.test", "https:///no-host", "https://example.test:abc", "https://example.test/sp ace"):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "HTTP or HTTPS"):
                 render_session_qrs(bad, *options, single_url=True)
+
+    def test_zip_contains_exact_png_members_with_fixed_names_and_order(self):
+        pngs = render_batch_qrs("input 1\nతెలుగు", "High", 10, 4, "black", "white")
+        packed = pack_qr_pngs(pngs)
+        self.assertEqual(pack_qr_pngs(pngs), packed)
+        with ZipFile(BytesIO(packed)) as archive:
+            self.assertEqual(archive.namelist(), ["qr-1.png", "qr-2.png"])
+            self.assertEqual(tuple(archive.read(name) for name in archive.namelist()), pngs)
+            self.assertIsNone(archive.testzip())
+        with self.assertRaisesRegex(ValueError, "at least two"):
+            pack_qr_pngs(pngs[:1])
 
     def test_invalid_design_options_do_not_write_any_files(self):
         with TemporaryDirectory() as directory:
