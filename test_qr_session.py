@@ -10,9 +10,11 @@ import unittest
 from unittest.mock import patch
 
 from PIL import Image
+import zxingcpp
 from streamlit.testing.v1 import AppTest
 
 from qr_generator import render_session_qrs
+from qr_reader import read_large_qr_code_image, read_multiple_qr_codes
 
 
 APP = Path(__file__).with_name("QR-Code.py").resolve()
@@ -79,3 +81,23 @@ class SessionImageTests(unittest.TestCase):
                     self.assertFalse(app.code)
                     self.assertFalse(app.warning)
                 self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_native_reader_ignores_code128_next_to_a_qr(self):
+        payload = "https://example.test/one-qr"
+        (png,) = render_session_qrs(payload, "High", 8, 4, "black", "white")
+        code128 = zxingcpp.create_barcode("synthetic-retail-label-123", zxingcpp.BarcodeFormat.Code128)
+        linear = Image.fromarray(zxingcpp.write_barcode_to_image(code128, scale=3)).convert("RGB")
+        with Image.open(BytesIO(png)) as qr, BytesIO() as mixed, BytesIO() as barcode_only:
+            canvas = Image.new("RGB", (max(qr.width, linear.width) + 40, qr.height + linear.height + 60), "white")
+            canvas.paste(qr.convert("RGB"), (20, 20))
+            canvas.paste(linear, (20, qr.height + 40))
+            canvas.save(mixed, "PNG")
+            linear.save(barcode_only, "PNG")
+
+            self.assertEqual(read_multiple_qr_codes([BytesIO(mixed.getvalue())]), payload)
+            self.assertEqual(read_multiple_qr_codes([BytesIO(barcode_only.getvalue())]), "")
+            self.assertEqual(read_multiple_qr_codes([BytesIO(b"invalid"), BytesIO(png)]), payload)
+            with TemporaryDirectory() as directory:
+                path = Path(directory) / "mixed.png"
+                path.write_bytes(mixed.getvalue())
+                self.assertEqual(read_large_qr_code_image(path), payload)
